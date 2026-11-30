@@ -219,7 +219,7 @@ export function FeaturesPage() {
           </Feature>
         </Group>
 
-        <Group title="On your phone" intro="The same app at phone width, and Android and iOS apps on the way.">
+        <Group title="On your phone" intro="The same app at phone width, an Android app on Google Play, and an iOS app on the way.">
           <div className="features-phones">
             <Still name="list" phone alt="The note list on a phone." />
             <Still name="note" phone alt="A receipt open on a phone, its fields above the scan." />
