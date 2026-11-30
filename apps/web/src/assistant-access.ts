@@ -63,6 +63,13 @@ export function grantIsEmpty(grant: AssistantGrant, notebooks: Known): boolean {
 /** What Allow or Save says when "Only some notebooks" has nothing picked: once, for both screens. */
 export const PICK_SOME_MESSAGE = 'Pick at least one notebook, or choose All notebooks.';
 
+/** Allow with no snapshot of the previous grant: save nothing rather than fail open. */
+export const GRANT_NOT_READ_MESSAGE = 'Could not check what this app was given before. Try again.';
+
+/** The new grant is in force and putting the old one back failed. */
+export const GRANT_NOT_UNDONE_MESSAGE =
+  'That did not work, and the access you chose could not be put back. Check Settings › Connected apps.';
+
 /**
  * What allowing this grant means, as the sentence the consent screen puts above its
  * buttons. `name` is the app's, or null for one that gave none, which is "it".
@@ -115,6 +122,13 @@ export function grantSentence(name: string | null, grant: AssistantGrant, notebo
  * an app held to two and then meeting an error would leave it with the library under a
  * message saying nothing happened.
  *
+ * `before` can be missing: the screen opens that way when the grants list failed, so it
+ * does not default to the library. Allow must not save in that state. It reads the grant
+ * again (`previous`) and saves only once it has a snapshot to put back; a read that
+ * fails saves nothing. Putting the snapshot back is tried twice, and if both fail the
+ * error says the access change could not be undone, rather than "That did not work"
+ * over a grant that did change.
+ *
  * Answers with where the browser goes next, which is the provider's to say.
  */
 export async function answerConsent(
@@ -124,27 +138,47 @@ export async function answerConsent(
   io: {
     save: (clientId: string, grant: AssistantGrant) => Promise<void>;
     consent: (accept: boolean) => Promise<{ data?: { url?: string } | null; error?: { message?: string } | null }>;
+    previous?: () => Promise<AssistantGrant>;
   },
   before?: AssistantGrant,
 ): Promise<{ url: string } | { error: string }> {
   const failed = 'That did not work. Try connecting again.';
   let saved = false;
-  // What the app had before, back in place; its own failure changes nothing we can say.
-  const undo = async () => {
-    if (saved && before) await io.save(clientId, before).catch(() => {});
+  let snapshot = before;
+  const putBack = async (): Promise<boolean> => {
+    const had = snapshot;
+    if (!saved || !had) return true;
+    // Twice: the grant is already live, and a blip here would leave it under an error.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await io.save(clientId, had);
+        return true;
+      } catch {
+        // Try once more.
+      }
+    }
+    return false;
   };
   try {
     if (accept) {
+      if (!snapshot) {
+        try {
+          snapshot = await io.previous?.();
+        } catch {
+          return { error: GRANT_NOT_READ_MESSAGE };
+        }
+      }
+      if (!snapshot) return { error: GRANT_NOT_READ_MESSAGE };
       await io.save(clientId, grant);
       saved = true;
     }
     const result = await io.consent(accept);
     const url = result.error ? undefined : result.data?.url;
     if (url) return { url };
-    await undo();
+    if (!(await putBack())) return { error: GRANT_NOT_UNDONE_MESSAGE };
     return { error: result.error ? result.error.message || failed : 'The sign-in service did not say where to go next.' };
   } catch (err) {
-    await undo();
+    if (!(await putBack())) return { error: GRANT_NOT_UNDONE_MESSAGE };
     return { error: (err as Error).message || failed };
   }
 }
