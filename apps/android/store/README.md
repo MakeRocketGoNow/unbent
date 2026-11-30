@@ -25,9 +25,10 @@ subjects are addressed to whoever changes the code next and make poor release no
 One file per locale, named `whatsnew-<BCP 47>`: `whatsnew-de-DE` beside the existing one is
 all German takes. Play's limit is 500 characters each.
 
-Upload `screenshots/` first: Play accepts modern tall phone ratios in practice. If the form
-rejects them for aspect ratio, upload `screenshots-9x16/` instead; it is the same set scaled
-and padded with the app's own background colour, so nothing is cropped.
+Upload `screenshots-9x16/`. Play's phone screenshot field asks for 16:9 or 9:16 (as of
+November 2026), and a Pixel 9's 1080×2424 is neither, so that set is the same shots scaled
+and padded with the app's own background colour, nothing cropped. `screenshots/` keeps the
+native captures they are made from.
 
 Both sets are 7 shots: over Play's minimum of 2, over the 4 at ≥1080 px needed to be
 eligible for promotion, and under Play's limit of 8.
