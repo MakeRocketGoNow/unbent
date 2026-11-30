@@ -12378,13 +12378,13 @@ button.settings-nav-item {
 
 /* The mark beside the word, sized to the footer's smaller text rather than to a sign-in
    button's, and outside the underline, which is drawn under the word alone. */
-.front-source {
+.front-elsewhere {
   display: inline-flex;
   align-items: center;
   gap: 0.35em;
 }
 
-.front-source .provider-icon {
+.front-elsewhere .provider-icon {
   width: 1em;
   height: 1em;
 }

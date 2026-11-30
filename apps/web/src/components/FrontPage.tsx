@@ -33,6 +33,13 @@ export const SOURCE_URL = 'https://github.com/MakeRocketGoNow/unbent';
 /** The two places the page sends a reader who wants the detail behind a claim. */
 const ASSISTANTS_DOC_URL = `${SOURCE_URL}/blob/main/docs/assistants.md`;
 const FILES_README_URL = `${SOURCE_URL}#your-notes-are-files`;
+/**
+ * The Android app's store listing. The Worker names the same address in the front page's
+ * structured data (`structuredData` in `apps/api/src/lib/front-pages.ts`); change both.
+ */
+export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.makerocketgonow.unbent';
+/** The X profile, linked from the footer and named in the same structured data. */
+const X_URL = 'https://x.com/unbentapp';
 
 /**
  * What the tab, a search result and a link's card say the front page is. Exported for
@@ -283,14 +290,21 @@ export function FrontPage() {
 
       <Section title="Also in it">
         <div className="front-grid">
-          {/* Coming soon because neither app is in a store yet, and a visitor who goes
-              looking for one should not come back empty-handed after reading that it
-              exists. Said in the title rather than as a badge beside it: a pill here
-              would be the only one on the page, and would look like a control. Once an
-              app ships, this says so and links its store page. */}
-          <Point icon={<PhoneAppsFeatureIcon />} title="Android and iOS apps, coming soon">
+          {/* The Android app is on Google Play and the iOS one is not in the App Store
+              yet, so the title says which is which: a visitor who goes looking for the
+              iPhone app should not come back empty-handed after reading that it exists.
+              Said in the title rather than as a badge beside it: a pill here would be
+              the only one on the page, and would look like a control. The store link is
+              a plain link like the page's others, not Google's badge, which would be
+              the one picture among them. When the iOS app ships, this links its listing
+              too. */}
+          <Point icon={<PhoneAppsFeatureIcon />} title="On Android, with iOS coming soon">
             The same notes on your phone, and a share sheet that files a page, a photo or a
-            stack of scans as a note. Until then, Unbent works in your phone&apos;s browser.
+            stack of scans as a note.{' '}
+            <a href={PLAY_URL} rel="noopener noreferrer">
+              Get it on Google Play
+            </a>
+            . Until the iPhone app is out, Unbent works in its browser.
           </Point>
           <Point icon={<OfflineFeatureIcon />} title="Offline, with history">
             Your library lives on each device too, so the app opens with no connection and
@@ -395,12 +409,17 @@ export function FrontShell({ children }: { children: ReactNode }) {
               who only wanted to know how to cancel, and which Stripe's public details
               would not take as a support address. The page carries the address too. */}
           <Link to={SUPPORT}>Support</Link>
-          {/* The mark says where the link goes before the word does: the one footer
-              link that leaves for another site. The sign-in screen's copy of it, so
-              there is one GitHub mark in the app. */}
-          <a href={SOURCE_URL} rel="noopener noreferrer" className="front-source">
+          {/* The mark says where the link goes before the word does: these two are the
+              footer links that leave for another site. The sign-in screen's marks, so
+              there is one GitHub mark in the app. The profile is named by its handle
+              rather than "X", which beside the mark would read as a close button. */}
+          <a href={SOURCE_URL} rel="noopener noreferrer" className="front-elsewhere">
             <ProviderIcon provider="github" />
             Source
+          </a>
+          <a href={X_URL} rel="noopener noreferrer" className="front-elsewhere">
+            <ProviderIcon provider="x" />
+            @unbentapp
           </a>
         </nav>
         {operator && <p className="muted">Unbent is run by {operator.name}.</p>}
@@ -481,7 +500,7 @@ export function Pricing() {
         <ul>
           <li>Unlimited notes</li>
           <li>{BASE_STORAGE_GB} GB of attachments, and {STORAGE_ADDON_GB} GB more for ${STORAGE_ADDON_PRICE_USD} a year</li>
-          <li>The web app and AI assistants, with Android and iOS apps coming soon</li>
+          <li>The web app, the Android app and AI assistants, with an iOS app coming soon</li>
           <li>Auto-fill, which reads a scan and fills in its title, notebook and fields</li>
           <li>Every note&apos;s history, and your library on each device, offline too</li>
           <li>Export everything, as often as you like</li>

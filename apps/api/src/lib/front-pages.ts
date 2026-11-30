@@ -270,8 +270,10 @@ export function completeAddresses(html: string, origin: string): string {
  * that the site is called Unbent, and what its logo is. Google reads `WebSite` from the
  * home page for the name it heads every result with, which is otherwise guessed and was
  * "unbent.app", and `Organization` for the logo and the profiles that are the same
- * thing (`sameAs`), the source repository today; a store listing or a social profile
- * belongs in that list once there is a public one.
+ * thing (`sameAs`): the source repository, the Android app's Play listing and the X
+ * profile, which tie the name to this site for a search engine weighing it against the
+ * English word. The App Store listing belongs in that list once there is one; the web
+ * page links the same addresses (`PLAY_URL` and `X_URL` in `FrontPage.tsx`).
  *
  * Written here rather than by the build because every address in it has to be whole,
  * and only the Worker knows the origin. Only on the front page's static copy, which only
@@ -291,7 +293,11 @@ export function structuredData(origin: string): string {
         name: 'Unbent',
         url: site,
         logo: `${origin}/icons/icon-512.png`,
-        sameAs: ['https://github.com/MakeRocketGoNow/unbent'],
+        sameAs: [
+          'https://github.com/MakeRocketGoNow/unbent',
+          'https://play.google.com/store/apps/details?id=com.makerocketgonow.unbent',
+          'https://x.com/unbentapp',
+        ],
       },
     ],
   };
