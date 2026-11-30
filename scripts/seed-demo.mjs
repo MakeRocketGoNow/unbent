@@ -7,8 +7,8 @@
  * of custom field and a few dozen invented records in each, receipts with PDF and image
  * scans whose text is searchable, the cases that have broken a layout before, a few notes
  * in the trash, and three hundred generated notes behind them for volume. Nothing in it
- * is anybody's; see the header of `packages/seed/src/records.mjs`. `--small` loads only the ten, for
- * the store screenshots, which are of those.
+ * is anybody's; see the header of `packages/seed/src/records.mjs`. `--small` loads only the ten.
+ * The store screenshots need the whole library: Receipts' fields and saved views are in them.
  *
  * No credential is stored anywhere. The password below is a constant in a script that
  * refuses to run against anything but localhost, and the account it makes lives in a
