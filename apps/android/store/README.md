@@ -25,26 +25,36 @@ subjects are addressed to whoever changes the code next and make poor release no
 One file per locale, named `whatsnew-<BCP 47>`: `whatsnew-de-DE` beside the existing one is
 all German takes. Play's limit is 500 characters each.
 
-Upload `screenshots/` first: Play accepts modern tall phone ratios in practice. If the form
-rejects them for aspect ratio, upload `screenshots-9x16/` instead; it is the same set scaled
-and padded with the app's own background colour, so nothing is cropped.
+Upload `screenshots-9x16/`. Play's phone screenshot field asks for 16:9 or 9:16 (as of
+November 2026), and a Pixel 9's 1080×2424 is neither, so that set is the same shots scaled
+and padded with the app's own background colour, nothing cropped. `screenshots/` keeps the
+native captures they are made from.
 
-Both sets are 5 shots: over Play's minimum of 2, and over the 4 at ≥1080 px needed to be
-eligible for promotion.
+Both sets are 7 shots: over Play's minimum of 2, over the 4 at ≥1080 px needed to be
+eligible for promotion, and under Play's limit of 8.
 
 ## The screenshots
 
-1. `01-note-list.png`, the note list: notebooks, tags, previews
-2. `02-editor.png`, a note open: rendered code block, checkboxes, formatting bar
-3. `03-search.png`, full-text search with matches highlighted
-4. `04-tag-filter.png`, the tag picker, filtered to one tag
-5. `05-notebooks.png`, the notebook drawer with per-notebook counts
+Dark mode, in the order someone meets the app: their notes, one note, a scan filed by
+Auto-fill, and the notebooks, views and fields that keep it all findable.
+
+1. `01-notes-list.png`, All notes as a list: titles, previews, tags
+2. `02-notes-grid.png`, the same notes as cards
+3. `03-note.png`, one note open: notebook, tags, checkboxes
+4. `04-new-scan.png`, a receipt scan just added, unfiled in the Inbox
+5. `05-autofill.png`, the same scan after Auto-fill: titled, filed in Receipts, its fields
+   filled, with the snackbar that says what changed and offers Undo
+6. `06-notebooks-and-views.png`, the drawer: notebooks with counts, and Receipts' saved
+   views under it
+7. `07-field-filters.png`, filtering a notebook by its custom fields
+
+There is no table view among them: the table needs a wider screen than a phone, so the
+phone shows views through the drawer and the field filters instead.
 
 ## How they were produced
 
-Shot on the `Pixel_9_API_36` emulator against a **local dev instance** with ten disposable
-sample notes: no real account data. The sample notes are generic (recipes, a bookshelf
-build, a packing list) and contain no personal information.
+Shot on the `Pixel_9_API_36` emulator against a **local dev instance** loaded with
+`pnpm seed:demo`: no real account data. Everything in the demo library is invented.
 
 The debug build is normally named "Unbent (debug)", which must not appear in a store
 listing. For the shots, `resValue("string", "app_name", …)` in `app/build.gradle.kts` was
@@ -55,7 +65,7 @@ To reproduce:
 
 ```sh
 pnpm dev                 # note the port it prints; a worktree is not on 5173
-pnpm seed:demo --reset --small   # demo@example.com, only the ten sample notes the shots are of
+pnpm seed:demo --reset   # the whole demo library: Receipts' fields and saved views are in the shots
 adb reverse tcp:<port> tcp:<port>
 ```
 
@@ -64,6 +74,26 @@ Settings → App settings inside the app, or the sign-in screen's Change), make 
 temporary rename, and capture with `adb exec-out screencap -p > shot.png`. The new address
 needs its own sign-in; the session for the old one is kept for switching back. The fuller version
 of all this is in `AGENTS.md` under "Sample notes, and shooting the app".
+
+What else the shots need, and why:
+
+- **Dark mode is the device's, not the site's.** `adb shell cmd uimode night yes` turns the
+  system bars dark too, and the site follows the device while Settings › Appearance is on
+  Auto. Setting the site to Dark alone leaves a light status bar over a dark page.
+- **A clean status bar** comes from System UI's demo mode: `settings put global
+  sysui_demo_allowed 1`, then `am broadcast -a com.android.systemui.demo` with `-e command
+  enter`, a `clock` of `0941`, a full `battery` and `network`, and `notifications` hidden.
+  `-e command exit` and `cmd uimode night no` put the emulator back.
+- **Drive the page, not the screen.** Debug builds allow WebView debugging, so `adb forward
+  tcp:9333 localabstract:webview_devtools_remote_<pid>` exposes the page to the DevTools
+  protocol: navigate with `history.pushState`, press buttons with `click()`, and blur the
+  editor so the keyboard stays down. Taps by coordinate land wherever the layout has moved.
+- **Auto-fill needs a key** (`ANTHROPIC_API_KEY` in `apps/api/.dev.vars`), and the scan is
+  a receipt invented for the shot, drawn with the seed's own `makePdf` and uploaded to a new
+  note with no notebook. Put a `Date:` label on its date line: without one the model left
+  the Date field empty twice. Capture within a second of the button settling, while the
+  snackbar is still up; its 8 seconds are shorter than they sound on a busy emulator.
+- **Purge the scans afterwards**, so the next run's list starts from the seed again.
 
 ## The graphics
 

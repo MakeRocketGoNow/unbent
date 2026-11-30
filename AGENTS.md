@@ -417,7 +417,7 @@ cases that have broken a layout before, a few notes in the trash, and three hund
 generated notes for volume. Load it before trying a change to fields, tables, search or
 the list, rather than making notes by hand. It is idempotent, so re-running updates rather
 than duplicates; `--reset` clears the account's notes first, `--small` loads only the ten
-the store screenshots are of, and `--url` aims it somewhere else on localhost. It refuses any host that is not loopback, because it signs up a password
+presentable notes, and `--url` aims it somewhere else on localhost. It refuses any host that is not loopback, because it signs up a password
 written down in the script. Sign-up works because `pnpm dev` passes
 `ALLOW_TEST_CREDENTIALS=1` to the Worker: local only, see `passwordEnabled` in
 `apps/api/src/auth.ts`.
