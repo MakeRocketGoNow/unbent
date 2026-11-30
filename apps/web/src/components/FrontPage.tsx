@@ -38,6 +38,8 @@ const FILES_README_URL = `${SOURCE_URL}#your-notes-are-files`;
  * structured data (`structuredData` in `apps/api/src/lib/front-pages.ts`); change both.
  */
 export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.makerocketgonow.unbent';
+/** The X profile, linked from the footer and named in the same structured data. */
+const X_URL = 'https://x.com/unbentapp';
 
 /**
  * What the tab, a search result and a link's card say the front page is. Exported for
@@ -407,12 +409,17 @@ export function FrontShell({ children }: { children: ReactNode }) {
               who only wanted to know how to cancel, and which Stripe's public details
               would not take as a support address. The page carries the address too. */}
           <Link to={SUPPORT}>Support</Link>
-          {/* The mark says where the link goes before the word does: the one footer
-              link that leaves for another site. The sign-in screen's copy of it, so
-              there is one GitHub mark in the app. */}
-          <a href={SOURCE_URL} rel="noopener noreferrer" className="front-source">
+          {/* The mark says where the link goes before the word does: these two are the
+              footer links that leave for another site. The sign-in screen's marks, so
+              there is one GitHub mark in the app. The profile is named by its handle
+              rather than "X", which beside the mark would read as a close button. */}
+          <a href={SOURCE_URL} rel="noopener noreferrer" className="front-elsewhere">
             <ProviderIcon provider="github" />
             Source
+          </a>
+          <a href={X_URL} rel="noopener noreferrer" className="front-elsewhere">
+            <ProviderIcon provider="x" />
+            @unbentapp
           </a>
         </nav>
         {operator && <p className="muted">Unbent is run by {operator.name}.</p>}

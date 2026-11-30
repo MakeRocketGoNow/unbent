@@ -74,9 +74,10 @@ describe('SupportPage', () => {
 
   /** A fork that named no operator still gets the page, without an address it does not have. */
   it('keeps the topics and drops the address when the instance names no operator', async () => {
-    const { findByRole, queryByRole, container } = harness(null);
+    const { findByRole, container } = harness(null);
     await findByRole('heading', { name: 'Support' });
-    expect(queryByRole('link', { name: /@/ })).toBeNull();
+    // By its address, not by an "@" in its name: the footer's X profile has one.
+    expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
     expect(container.textContent).not.toContain('mailto');
     expect(await findByRole('heading', { name: 'Signing in' })).toBeTruthy();
   });
