@@ -4,6 +4,7 @@ import { useQuery, useInfiniteQuery, useQueryClient, useMutation } from '@tansta
 import {
   DEFAULT_NOTE_SORT,
   UNFILED,
+  fieldIsFreeText,
   narrowsList,
   sameViewQuery,
   viewQueryOf,
@@ -51,7 +52,7 @@ import { FreeNotesNotice } from './FreeNotesNotice.js';
 import { TagPicker } from './TagPicker.js';
 import { FilterRow } from './FilterRow.js';
 import { DatePicker } from './DatePicker.js';
-import { FieldsPicker, offersHeldValues } from './FieldsPicker.js';
+import { FieldsPicker } from './FieldsPicker.js';
 import { rangeLabel } from './format-when.js';
 import { NotebookDrawer } from './NotebookDrawer.js';
 import {
@@ -807,7 +808,7 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
    * The values the sheet's Fields page offers for each text-like field. Asked only while
    * that page is open: it is a pass over the notebook's notes, and the list never needs it.
    */
-  const textFieldIds = (fieldDefs.data ?? []).filter(offersHeldValues).map((d) => d.id);
+  const textFieldIds = (fieldDefs.data ?? []).filter((d) => fieldIsFreeText(d.type)).map((d) => d.id);
   const fieldValues = useQuery({
     ...fieldValuesQuery(notebook ?? '', textFieldIds),
     enabled: sheetPage === 'fields' && !!notebookId && textFieldIds.length > 0,

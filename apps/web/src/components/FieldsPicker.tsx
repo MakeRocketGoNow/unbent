@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import {
   fieldHasOptions,
+  fieldIsFreeText,
   isCurrencyField,
   isRatingField,
   isYearField,
@@ -97,14 +98,6 @@ export function FieldsPicker({ defs, selected, values }: FieldsPickerProps) {
   );
 }
 
-/** The types whose values are free text, and so whose choices are what the notes hold. */
-const TEXT_LIKE: ReadonlySet<FieldDef['type']> = new Set(['text', 'url', 'email', 'phone']);
-
-/** Whether the Fields page offers this field's held values; see `ChoiceControl`. */
-export function offersHeldValues(def: FieldDef): boolean {
-  return TEXT_LIKE.has(def.type);
-}
-
 type Write = (fieldId: string, ops: FieldFilter['op'][], next: FieldFilter[]) => void;
 
 /**
@@ -137,7 +130,7 @@ function ChoiceControl({
   const one = mine[0];
   const checkbox = def.type === 'checkbox';
   const value = one ? formatFieldFilter(one).slice(def.id.length + 1) : '';
-  const choices = fieldHasOptions(def.type) ? def.options : offersHeldValues(def) ? (held ?? []) : [];
+  const choices = fieldHasOptions(def.type) ? def.options : fieldIsFreeText(def.type) ? (held ?? []) : [];
   const values = [
     ...choices.map((o) => ({ value: `eq:${o}`, label: o })),
     ...(checkbox
