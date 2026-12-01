@@ -428,15 +428,15 @@ export const FILTER_VALUES_MAX = 500;
  * differ only in case are both kept, since `eq` compares exactly, as the server's does:
  * each one is the filter that finds its notes.
  *
- * A field with more than `max` values is left out rather than cut short; see
- * `FILTER_VALUES_MAX`. A field no row holds is left out too, which reads the same to the
- * picker: nothing to list.
+ * A field with more than `max` values is `null` rather than a list cut short (see
+ * `FILTER_VALUES_MAX`), so the picker can say why it lists nothing. A field no row holds
+ * is left out: there is nothing to list, and nothing to explain.
  */
 export function heldValues(
   rows: Iterable<{ fields?: ReadonlyArray<{ fieldId: string; value: unknown }> | null | undefined }>,
   fieldIds: ReadonlySet<string>,
   max = FILTER_VALUES_MAX,
-): Map<string, string[]> {
+): Map<string, string[] | null> {
   const held = new Map<string, Set<string>>();
   if (fieldIds.size === 0) return new Map();
   const over = new Set<string>();
@@ -453,7 +453,8 @@ export function heldValues(
     }
   }
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-  const out = new Map<string, string[]>();
+  const out = new Map<string, string[] | null>();
+  for (const id of over) out.set(id, null);
   for (const [id, set] of held) {
     out.set(id, [...set].sort((a, b) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)));
   }

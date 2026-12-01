@@ -507,7 +507,7 @@ export const fieldTotalsQuery = (filter: NoteFilter, fieldIds: readonly string[]
 export const fieldValuesQuery = (notebook: string, fieldIds: readonly string[]) =>
   queryOptions({
     queryKey: keys.fieldValues(notebook, fieldIds),
-    queryFn: async (): Promise<Record<string, string[]> | null> => {
+    queryFn: async (): Promise<Record<string, string[] | null> | null> => {
       const lib = await library();
       if (!lib) return null;
       return Object.fromEntries(heldValues(rowsOf(lib, { notebook }, {}), new Set(fieldIds)));

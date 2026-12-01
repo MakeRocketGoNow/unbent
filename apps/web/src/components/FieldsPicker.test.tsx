@@ -39,7 +39,7 @@ const DEFS = [
 function harness(
   selected: string[],
   initial = '/notes?notebook=Receipts',
-  values?: Record<string, string[]> | null,
+  values?: Record<string, string[] | null> | null,
 ) {
   const rootRoute = createRootRoute({
     component: () => <FieldsPicker defs={DEFS} selected={selected} values={values} />,
@@ -92,6 +92,21 @@ describe('FieldsPicker', () => {
     const who = select(await findByLabelText('Merchant'));
     expect(who.value).toBe('eq:Initech');
     expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty', 'Merchant: Initech', 'Acme']);
+  });
+
+  it('says why a field with too many values lists none, and only that field', async () => {
+    const { findByLabelText, getByText, container } = harness([], '/notes?notebook=Receipts', { who: null });
+    const who = select(await findByLabelText('Merchant'));
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty']);
+    const note = getByText(/Too many different values to list/);
+    expect(who.getAttribute('aria-describedby')).toBe(note.id);
+    expect(container.querySelectorAll('.fields-picker-note').length).toBe(1);
+  });
+
+  it('says nothing about a field whose values have not been read', async () => {
+    const { findByLabelText, container } = harness([], '/notes?notebook=Receipts', null);
+    expect(select(await findByLabelText('Merchant')).hasAttribute('aria-describedby')).toBe(false);
+    expect(container.querySelector('.fields-picker-note')).toBeNull();
   });
 
   it('selects a listed value as itself, not as a second option in words', async () => {

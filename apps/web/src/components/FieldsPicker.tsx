@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   fieldHasOptions,
@@ -21,10 +22,11 @@ interface FieldsPickerProps {
   selected: string[];
   /**
    * The values each text-like field holds across the notebook (`fieldValuesQuery`), to
-   * offer as choices. Absent while it loads, and on a device with no local library;
-   * such a field then offers Is set and Is empty alone.
+   * offer as choices, or `null` for a field with too many to list. Absent while it
+   * loads, and on a device with no local library; such a field then offers Is set and
+   * Is empty alone.
    */
-  values?: Readonly<Record<string, readonly string[]>> | null | undefined;
+  values?: Readonly<Record<string, readonly string[] | null>> | null | undefined;
 }
 
 /**
@@ -131,8 +133,9 @@ function ChoiceControl({
   def: FieldDef;
   mine: FieldFilter[];
   write: Write;
-  held?: readonly string[] | undefined;
+  held?: readonly string[] | null | undefined;
 }) {
+  const noteId = useId();
   const one = mine[0];
   const checkbox = def.type === 'checkbox';
   const value = one ? formatFieldFilter(one).slice(def.id.length + 1) : '';
@@ -157,10 +160,16 @@ function ChoiceControl({
   if (one && value && !values.some((v) => v.value === value) && !listed.some((v) => v.value === value)) {
     values.push({ value, label: fieldFilterLabel(formatFieldFilter(one), [def]) });
   }
-  return (
+  /*
+   * Past `FILTER_VALUES_MAX` the field lists nothing, and without a word it would look
+   * like a field nothing had been typed into, beside another that lists its values.
+   */
+  const tooMany = held === null && fieldIsFreeText(def.type);
+  const control = (
     <select
       className="notebook-scope"
       aria-label={def.name}
+      aria-describedby={tooMany ? noteId : undefined}
       value={value}
       onChange={(e) => {
         const next = e.target.value ? parseFieldFilter(`${def.id}:${e.target.value}`) : null;
@@ -183,6 +192,15 @@ function ChoiceControl({
         </optgroup>
       )}
     </select>
+  );
+  if (!tooMany) return control;
+  return (
+    <>
+      {control}
+      <p className="small muted fields-picker-note" id={noteId}>
+        Too many different values to list. Search finds one.
+      </p>
+    </>
   );
 }
 

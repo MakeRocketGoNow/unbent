@@ -216,10 +216,10 @@ describe('derive', () => {
     expect(heldValues(rows, new Set())).toEqual(new Map());
   });
 
-  it('leaves out a field with more values than a list can offer, rather than cutting it short', () => {
+  it('marks a field with more values than a list can offer, rather than cutting it short', () => {
     const rows = ['a', 'b', 'c', 'a'].map((value) => ({ fields: [{ fieldId: 'ref', value }, { fieldId: 'who', value: 'acme' }] }));
     const got = heldValues(rows, new Set(['ref', 'who']), 2);
-    expect(got.has('ref')).toBe(false);
+    expect(got.get('ref')).toBeNull();
     expect(got.get('who')).toEqual(['acme']);
     expect(heldValues(rows, new Set(['ref']), 3).get('ref')).toEqual(['a', 'b', 'c']);
   });

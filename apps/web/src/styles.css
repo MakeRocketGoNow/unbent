@@ -9264,6 +9264,9 @@ button.settings-nav-item {
   min-width: 0;
 }
 
+/* Why a text field lists no values; under its select, in the row's own gap. */
+.fields-picker-note { margin: 0; }
+
 .fields-picker-name {
   display: flex;
   align-items: center;
