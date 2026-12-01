@@ -204,6 +204,8 @@ describe('derive', () => {
       { fields: [v('who', 'Store 9'), v('ref', 'x1')] },
       { fields: [v('who', 'Acme')] },
       { fields: [v('who', 'acme'), v('ref', 'x2')] },
+      // A draft's blank value, held on this device until its save comes back trimmed.
+      { fields: [v('who', '  ')] },
       { fields: null },
       {},
     ];

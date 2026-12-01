@@ -442,7 +442,9 @@ export function heldValues(
   const over = new Set<string>();
   for (const row of rows) {
     for (const f of row.fields ?? []) {
-      if (!fieldIds.has(f.fieldId) || over.has(f.fieldId) || typeof f.value !== 'string' || f.value === '') continue;
+      // A blank value is not one: the server stores none (`encodeFieldValue` clears it),
+      // but a draft on this device carries what was typed until its save comes back.
+      if (!fieldIds.has(f.fieldId) || over.has(f.fieldId) || typeof f.value !== 'string' || f.value.trim() === '') continue;
       let set = held.get(f.fieldId);
       if (!set) held.set(f.fieldId, (set = new Set()));
       set.add(f.value);
