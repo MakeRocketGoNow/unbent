@@ -805,14 +805,12 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
   const columns = noteColumns(fieldDefs.data ?? []);
   const totalIds = columns.filter(totalable).map((c) => c.id);
   /*
-   * The values the sheet's Fields page offers for each text-like field. Asked only while
-   * that page is open: it is a pass over the notebook's notes, and the list never needs it.
+   * The values the sheet's Fields page offers for each text-like field, read only while
+   * that page is open (see `fieldValuesQuery`). A notebook the drawer does not know has
+   * no definitions, so no field ids, and asks nothing.
    */
   const textFieldIds = (fieldDefs.data ?? []).filter((d) => fieldIsFreeText(d.type)).map((d) => d.id);
-  const fieldValues = useQuery({
-    ...fieldValuesQuery(notebook ?? '', textFieldIds),
-    enabled: sheetPage === 'fields' && !!notebookId && textFieldIds.length > 0,
-  });
+  const fieldValues = useQuery(fieldValuesQuery(notebook ?? '', textFieldIds, sheetPage === 'fields'));
   const fieldTotals = useQuery({ ...fieldTotalsQuery(filter, totalIds, ordering), enabled: tableMode && totalIds.length > 0 });
   // Which rows the footer sums, and what it calls them; see `tableTotalsFor`.
   const tableTotals = tableMode

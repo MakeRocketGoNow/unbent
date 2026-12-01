@@ -503,8 +503,12 @@ export const fieldTotalsQuery = (filter: NoteFilter, fieldIds: readonly string[]
  * From the library, as the table's totals are. `null` on a device with no library:
  * asking the server would read every value of the notebook for a list most people open
  * without using, so there the field keeps Is set and Is empty, as it had before.
+ *
+ * `open` is whether the page that shows them is open: the pass is over every note of
+ * the notebook, so it is made only for the page that lists its answer, and again only
+ * on a change while that page is up.
  */
-export const fieldValuesQuery = (notebook: string, fieldIds: readonly string[]) =>
+export const fieldValuesQuery = (notebook: string, fieldIds: readonly string[], open: boolean) =>
   queryOptions({
     queryKey: keys.fieldValues(notebook, fieldIds),
     queryFn: async (): Promise<Record<string, string[] | null> | null> => {
@@ -512,7 +516,7 @@ export const fieldValuesQuery = (notebook: string, fieldIds: readonly string[]) 
       if (!lib) return null;
       return Object.fromEntries(heldValues(rowsOf(lib, { notebook }, {}), new Set(fieldIds)));
     },
-    enabled: notebook !== '' && fieldIds.length > 0,
+    enabled: open && notebook !== '' && fieldIds.length > 0,
   });
 
 /** Trashed notes. Deliberately unfiltered: see the trash view in Notes. */
