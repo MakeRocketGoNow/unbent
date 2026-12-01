@@ -34,10 +34,11 @@ interface FieldsPickerProps {
  *
  * One row per field, each carrying the control its type wants. A select, a multi-select,
  * a checkbox and the text-like types get a `<select>`: "Any", then the values it can
- * equal (for a multi-select, the options it can hold; for text, the values the
- * notebook's notes already hold), then whether it is set or empty at all, except a
- * checkbox, whose Unchecked already takes in the notes never ticked (see
- * `ChoiceControl`). A number and a date get a pair of bounds, either end open, the way the date range page's custom fields work: a range is two fields, and a row
+ * equal (for a multi-select, the options it can hold), then whether it is set or empty
+ * at all, except a checkbox, whose Unchecked already takes in the notes never ticked; a
+ * text-like field's values, the ones its notes already hold, follow in a group of their
+ * own (see `ChoiceControl`). A number and a date get a pair of bounds, either end open,
+ * the way the date range page's custom fields work: a range is two fields, and a row
  * that returned to the root after the first would take the second away mid-edit.
  *
  * Text offered Is set and Is empty alone until 2026-12, on the grounds that the search
