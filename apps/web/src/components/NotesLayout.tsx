@@ -4,6 +4,7 @@ import { useQuery, useInfiniteQuery, useQueryClient, useMutation } from '@tansta
 import {
   DEFAULT_NOTE_SORT,
   UNFILED,
+  fieldIsFreeText,
   narrowsList,
   sameViewQuery,
   viewQueryOf,
@@ -18,6 +19,7 @@ import { isOfflineError } from '../notes-api.js';
 import {
   notesQuery,
   fieldTotalsQuery,
+  fieldValuesQuery,
   tagsQuery,
   notebooksQuery,
   notebookFieldsQuery,
@@ -802,6 +804,13 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
   const chooseView = (next: NotesViewMode) => void navigate(withView(next, false));
   const columns = noteColumns(fieldDefs.data ?? []);
   const totalIds = columns.filter(totalable).map((c) => c.id);
+  /*
+   * The values the sheet's Fields page offers for each text-like field, read only while
+   * that page is open (see `fieldValuesQuery`). A notebook the drawer does not know has
+   * no definitions, so no field ids, and asks nothing.
+   */
+  const textFieldIds = (fieldDefs.data ?? []).filter((d) => fieldIsFreeText(d.type)).map((d) => d.id);
+  const fieldValues = useQuery(fieldValuesQuery(notebook ?? '', textFieldIds, sheetPage === 'fields'));
   const fieldTotals = useQuery({ ...fieldTotalsQuery(filter, totalIds, ordering), enabled: tableMode && totalIds.length > 0 });
   // Which rows the footer sums, and what it calls them; see `tableTotalsFor`.
   const tableTotals = tableMode
@@ -1680,7 +1689,7 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
           )}
 
           {sheetPage === 'fields' && (
-            <FieldsPicker defs={fieldDefs.data ?? []} selected={fieldFilters} />
+            <FieldsPicker defs={fieldDefs.data ?? []} selected={fieldFilters} values={fieldValues.data} />
           )}
 
           {sheetPage === 'root' && (

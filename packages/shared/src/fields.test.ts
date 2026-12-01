@@ -8,6 +8,8 @@ import {
   currencySchema,
   expectedFieldValue,
   fieldHasOptions,
+  fieldIsFreeText,
+  FIELD_TYPES,
   isCurrencyField,
   fieldNameSchema,
   fieldRangeBound,
@@ -140,6 +142,11 @@ describe('multi-select', () => {
     expect(fieldHasOptions('select')).toBe(true);
     expect(fieldHasOptions('multiselect')).toBe(true);
     expect(fieldHasOptions('text')).toBe(false);
+  });
+
+  it('names which types are free text, and none of them carries options', () => {
+    expect(FIELD_TYPES.filter(fieldIsFreeText)).toEqual(['text', 'url', 'email', 'phone']);
+    expect(FIELD_TYPES.filter((t) => fieldIsFreeText(t) && fieldHasOptions(t))).toEqual([]);
   });
 
   it('stores the chosen options as a JSON list in the option order, each once', () => {

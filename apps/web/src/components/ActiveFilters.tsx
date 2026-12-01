@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { UNFILED, type FieldDef } from '@unbent/shared';
 import { CloseIcon } from './icons.js';
+import { ChipLabel } from './ChipLabel.js';
 import { rangeLabel } from './format-when.js';
 import { fieldFilterLabel } from './field-filter.js';
 import { writeTagFilter, writeFieldFilter } from '../routes/notes.js';
@@ -103,7 +104,7 @@ export function ActiveFilters({
             }))
           }
         >
-          {notebook === UNFILED ? 'Inbox' : notebook}
+          <ChipLabel text={notebook === UNFILED ? 'Inbox' : notebook} />
           <CloseIcon />
         </button>
       )}
@@ -116,7 +117,7 @@ export function ActiveFilters({
           aria-label={`Remove tag filter: ${name}`}
           onClick={() => drop({ tag: writeTagFilter(tags.filter((t) => t !== name)) })}
         >
-          #{name}
+          <ChipLabel text={`#${name}`} />
           <CloseIcon />
         </button>
       ))}
@@ -131,7 +132,7 @@ export function ActiveFilters({
             aria-label={`Remove field filter: ${label}`}
             onClick={() => drop({ field: writeFieldFilter(fields.filter((f) => f !== raw)) })}
           >
-            {label}
+            <ChipLabel text={label} />
             <CloseIcon />
           </button>
         );
@@ -146,7 +147,7 @@ export function ActiveFilters({
           aria-label={`Remove date filter: ${range}`}
           onClick={() => drop({ from: undefined, to: undefined })}
         >
-          {range}
+          <ChipLabel text={range} />
           <CloseIcon />
         </button>
       )}

@@ -9264,6 +9264,9 @@ button.settings-nav-item {
   min-width: 0;
 }
 
+/* Why a text field lists no values; under its select, in the row's own gap. */
+.fields-picker-note { margin: 0; }
+
 .fields-picker-name {
   display: flex;
   align-items: center;
@@ -9313,9 +9316,16 @@ button.settings-nav-item {
   border-radius: 999px;
   cursor: pointer;
   /* A tag name is unbounded; the chip yields rather than pushing the row wider than the
-     screen. The × never shrinks: see the disclosure chevron for the same rule and why. */
+     screen. The × never shrinks: see the disclosure chevron for the same rule and why.
+     The words are what give way (`.filter-chip-label`): the ellipsis is drawn there,
+     since a text node beside the icon is a flex item that cannot shrink. */
   overflow: hidden;
   white-space: nowrap;
+}
+
+.filter-chip-label {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 

@@ -52,6 +52,18 @@ export function fieldHasOptions(type: FieldType): boolean {
 }
 
 /**
+ * Whether a type's value is free text: a string a person typed, with no option list to
+ * choose it from. Such a field is filtered by the values its notes already hold (the
+ * filter sheet lists them), where a field with options is filtered by its options.
+ *
+ * Named here beside `fieldHasOptions` rather than as a list in the component that asks,
+ * so a new type has to be placed on one side or the other where the types are defined.
+ */
+export function fieldIsFreeText(type: FieldType): boolean {
+  return type === 'text' || type === 'url' || type === 'email' || type === 'phone';
+}
+
+/**
  * Frontmatter keys the exporter itself writes. A field may not take one of these names,
  * case-insensitively, because export would then emit the key twice and a reader would keep
  * whichever came last. `body` is not a frontmatter key, but it is what the note's text is

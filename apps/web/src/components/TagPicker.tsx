@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { sameName } from '@unbent/shared';
 import { CloseIcon } from './icons.js';
+import { ChipLabel } from './ChipLabel.js';
 import { writeTagFilter } from '../routes/notes.js';
 
 export interface TagCount {
@@ -83,7 +84,7 @@ export function TagPicker({ tags, selected }: TagPickerProps) {
               aria-label={`Remove tag filter: ${name}`}
               onClick={() => setTags(selected.filter((t) => t !== name))}
             >
-              {name}
+              <ChipLabel text={name} />
               <CloseIcon />
             </button>
           ))}

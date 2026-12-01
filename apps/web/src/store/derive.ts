@@ -409,6 +409,60 @@ export function fieldSums(
   return sums;
 }
 
+/**
+ * The most distinct values a field may hold and still be offered as a list to filter by.
+ *
+ * A list is how a native `<select>` narrows, and type-ahead keeps one of a few hundred
+ * usable. Past that the field is an identifier (an order number, a URL per note) and a
+ * list as long as the notebook is not a way to choose; such a field keeps Is set and Is
+ * empty, and search finds one value of it. A list cut to its first few hundred was the
+ * other way out, and was turned down: a merchant missing from a list that looks whole
+ * reads as "no notes have it".
+ */
+export const FILTER_VALUES_MAX = 500;
+
+/**
+ * The values each named field holds across `rows`, once each, for the filter sheet to
+ * offer as "Merchant is Acme". In the order a person scans a list: by name, without case
+ * or accents, numbers by their value ("Store 9" before "Store 10"). Two spellings that
+ * differ only in case are both kept, since `eq` compares exactly, as the server's does:
+ * each one is the filter that finds its notes.
+ *
+ * A field with more than `max` values is `null` rather than a list cut short (see
+ * `FILTER_VALUES_MAX`), so the picker can say why it lists nothing. A field no row holds
+ * is left out: there is nothing to list, and nothing to explain.
+ */
+export function heldValues(
+  rows: Iterable<{ fields?: ReadonlyArray<{ fieldId: string; value: unknown }> | null | undefined }>,
+  fieldIds: ReadonlySet<string>,
+  max = FILTER_VALUES_MAX,
+): Map<string, string[] | null> {
+  const held = new Map<string, Set<string>>();
+  if (fieldIds.size === 0) return new Map();
+  const over = new Set<string>();
+  for (const row of rows) {
+    for (const f of row.fields ?? []) {
+      // A blank value is not one: the server stores none (`encodeFieldValue` clears it),
+      // but a draft on this device carries what was typed until its save comes back.
+      if (!fieldIds.has(f.fieldId) || over.has(f.fieldId) || typeof f.value !== 'string' || f.value.trim() === '') continue;
+      let set = held.get(f.fieldId);
+      if (!set) held.set(f.fieldId, (set = new Set()));
+      set.add(f.value);
+      if (set.size > max) {
+        over.add(f.fieldId);
+        held.delete(f.fieldId);
+      }
+    }
+  }
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const out = new Map<string, string[] | null>();
+  for (const id of over) out.set(id, null);
+  for (const [id, set] of held) {
+    out.set(id, [...set].sort((a, b) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)));
+  }
+  return out;
+}
+
 /** `GET /tags`: tags with a live note, most-used first then by name, each with its colour. */
 export function tagSummaries(s: Snapshot): Array<{ id: string; name: string; count: number; color: number | null }> {
   const counts = new Map<string, number>();

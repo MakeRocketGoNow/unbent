@@ -8,7 +8,7 @@ import type { AttachmentInfo, BackupsStatus, OperatorOrder, FieldDef, Note, Note
 import * as api from './notes-api.js';
 import { ApiError, OfflineError } from './notes-api.js';
 import { offlineNow } from './connectivity.js';
-import { count, fieldSums, list, lookups, notebookFields, notebookFiles, notebookList, summaries, tagSummaries, toAttachmentInfo, toNote, toSummary, viewList, type LocalAttachmentInfo, type Lookups, type Snapshot } from './store/derive.js';
+import { count, fieldSums, heldValues, list, lookups, notebookFields, notebookFiles, notebookList, summaries, tagSummaries, toAttachmentInfo, toNote, toSummary, viewList, type LocalAttachmentInfo, type Lookups, type Snapshot } from './store/derive.js';
 import type { LocalNote } from './store/collections.js';
 import { currentLibrary, onLibraryChange, onLibraryReset, onSearchIndexed, type ReadableLibrary as Library } from './store/library.js';
 import { LIBRARY_ROOTS } from './store/library-roots.js';
@@ -398,6 +398,8 @@ export const keys = {
   exactCount: (filter: ExactCountFilter) =>
     filter.trashed ? (['trash', 'exact-count'] as const) : (['notes', 'exact-count', filter] as const),
   /** Under `notes`, so every write that can move a value reaches it, as the list's own key does. */
+  fieldValues: (notebook: string, fieldIds: readonly string[]) => ['notes', 'field-values', notebook, fieldIds] as const,
+  /** Under `notes`, so every write that can move a value reaches it, as the list's own key does. */
   fieldTotals: (filter: NoteFilter, fieldIds: readonly string[]) => ['notes', 'field-totals', filter, fieldIds] as const,
   search: (q: string, filter: NoteFilter = {}, rows = false) => ['search', q, filter, { rows }] as const,
   config: () => ['config'] as const,
@@ -490,6 +492,31 @@ export const fieldTotalsQuery = (filter: NoteFilter, fieldIds: readonly string[]
     },
     enabled: fieldIds.length > 0,
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * The values each named field holds across a notebook's live notes, for the filter
+ * sheet to offer (see `heldValues`). The whole notebook, not the list as filtered: a
+ * merchant that vanished from the choices the moment a tag was picked would read as one
+ * no note has, and the choices of a select field are its definition's, not the list's.
+ *
+ * From the library, as the table's totals are. `null` on a device with no library:
+ * asking the server would read every value of the notebook for a list most people open
+ * without using, so there the field keeps Is set and Is empty, as it had before.
+ *
+ * `open` is whether the page that shows them is open: the pass is over every note of
+ * the notebook, so it is made only for the page that lists its answer, and again only
+ * on a change while that page is up.
+ */
+export const fieldValuesQuery = (notebook: string, fieldIds: readonly string[], open: boolean) =>
+  queryOptions({
+    queryKey: keys.fieldValues(notebook, fieldIds),
+    queryFn: async (): Promise<Record<string, string[] | null> | null> => {
+      const lib = await library();
+      if (!lib) return null;
+      return Object.fromEntries(heldValues(rowsOf(lib, { notebook }, {}), new Set(fieldIds)));
+    },
+    enabled: open && notebook !== '' && fieldIds.length > 0,
   });
 
 /** Trashed notes. Deliberately unfiltered: see the trash view in Notes. */
