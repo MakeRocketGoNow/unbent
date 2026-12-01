@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedAttachment, FeedNote, FeedNotebook, FeedTag, FeedView } from '@unbent/shared';
-import { count, fieldSums, list, lookups, notebookFields, notebookFiles, notebookList, sameNotebookName, summaries, tagSummaries, toNote, toSummary, viewList, type Snapshot } from './derive.js';
+import { count, fieldSums, heldValues, list, lookups, notebookFields, notebookFiles, notebookList, sameNotebookName, summaries, tagSummaries, toNote, toSummary, viewList, type Snapshot } from './derive.js';
 
 const nb = (id: string, name: string, fieldDefs: FeedNotebook['fieldDefs'] = []): FeedNotebook => ({ id, name, purpose: null, emoji: null, fieldDefs });
 const tag = (id: string, name: string, color: number | null = null): FeedTag => ({ id, name, color });
@@ -194,5 +194,33 @@ describe('derive', () => {
     ];
     expect(fieldSums(rows, new Set(['amount', 'kind', 'rating']))).toEqual(new Map([['amount', 15.5]]));
     expect(fieldSums(rows, new Set())).toEqual(new Map());
+  });
+
+  it('lists the values a field holds once each, by name, for the filter sheet', () => {
+    const v = (fieldId: string, value: unknown) => ({ fieldId, value });
+    const rows = [
+      { fields: [v('who', 'Store 10'), v('kind', ['a'])] },
+      { fields: [v('who', 'acme')] },
+      { fields: [v('who', 'Store 9'), v('ref', 'x1')] },
+      { fields: [v('who', 'Acme')] },
+      { fields: [v('who', 'acme'), v('ref', 'x2')] },
+      { fields: null },
+      {},
+    ];
+    const got = heldValues(rows, new Set(['who', 'kind', 'ref', 'none']));
+    // Case kept apart, since `eq` is exact; numbers by value; a list value is not text.
+    expect(got.get('who')).toEqual(['Acme', 'acme', 'Store 9', 'Store 10']);
+    expect(got.has('kind')).toBe(false);
+    expect(got.has('none')).toBe(false);
+    expect(got.get('ref')).toEqual(['x1', 'x2']);
+    expect(heldValues(rows, new Set())).toEqual(new Map());
+  });
+
+  it('leaves out a field with more values than a list can offer, rather than cutting it short', () => {
+    const rows = ['a', 'b', 'c', 'a'].map((value) => ({ fields: [{ fieldId: 'ref', value }, { fieldId: 'who', value: 'acme' }] }));
+    const got = heldValues(rows, new Set(['ref', 'who']), 2);
+    expect(got.has('ref')).toBe(false);
+    expect(got.get('who')).toEqual(['acme']);
+    expect(heldValues(rows, new Set(['ref']), 3).get('ref')).toEqual(['a', 'b', 'c']);
   });
 });

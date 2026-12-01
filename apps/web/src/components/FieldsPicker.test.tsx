@@ -36,9 +36,13 @@ const DEFS = [
   def('who', 'Merchant', 'text'),
 ];
 
-function harness(selected: string[], initial = '/notes?notebook=Receipts') {
+function harness(
+  selected: string[],
+  initial = '/notes?notebook=Receipts',
+  values?: Record<string, string[]> | null,
+) {
   const rootRoute = createRootRoute({
-    component: () => <FieldsPicker defs={DEFS} selected={selected} />,
+    component: () => <FieldsPicker defs={DEFS} selected={selected} values={values} />,
   });
   const history = createMemoryHistory({ initialEntries: [initial] });
   const router = createRouter({ routeTree: rootRoute, history });
@@ -66,6 +70,25 @@ describe('FieldsPicker', () => {
     expect(input(getByLabelText('Paid on, from')).type).toBe('date');
     const who = select(getByLabelText('Merchant'));
     expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty']);
+  });
+
+  it("offers the values a text field's notes hold, and picking one filters to it", async () => {
+    // `cat` is a select: its choices are its options, whatever the notes hold.
+    const values = { who: ['Acme', 'Globex'], cat: ['Stale'] };
+    const { findByLabelText, history } = harness([], '/notes?notebook=Receipts', values);
+    const who = select(await findByLabelText('Merchant'));
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Acme', 'Globex', 'Is set', 'Is empty']);
+    const cat = select(await findByLabelText('Category'));
+    expect([...cat.options].map((o) => o.textContent)).toEqual(['Any', 'Food', 'Travel', 'Is set', 'Is empty']);
+    fireEvent.change(who, { target: { value: 'eq:Globex' } });
+    await waitFor(() => expect(url(history)).toContain('who:eq:Globex'));
+  });
+
+  it('shows a text value it does not list, from a link, in words rather than as Any', async () => {
+    const { findByLabelText } = harness(['who:eq:Initech'], '/notes?notebook=Receipts', { who: ['Acme'] });
+    const who = select(await findByLabelText('Merchant'));
+    expect(who.value).toBe('eq:Initech');
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Acme', 'Is set', 'Is empty', 'Merchant: Initech']);
   });
 
   it('shows what is set', async () => {
