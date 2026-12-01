@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { sameName } from '@unbent/shared';
 import { CloseIcon } from './icons.js';
-import { ChipLabel } from './ActiveFilters.js';
+import { ChipLabel } from './ChipLabel.js';
 import { writeTagFilter } from '../routes/notes.js';
 
 export interface TagCount {
