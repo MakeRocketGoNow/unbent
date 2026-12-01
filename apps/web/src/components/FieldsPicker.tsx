@@ -115,6 +115,12 @@ type Write = (fieldId: string, ops: FieldFilter['op'][], next: FieldFilter[]) =>
  * options of its own. They are listed only for the text-like types: a select's choices
  * are its options, held or not, and a held value its options no longer name is already
  * drawn by the fallback below when a link carries it.
+ *
+ * Held values come after Is set and Is empty, in a group of their own, where a select's
+ * options come before them. A select's list is the person's own and at most a hundred
+ * long; a merchant field's can be five hundred, and Is empty after all of them was a
+ * scroll to the end of the list (and typing "I" stopped at the merchants first). The
+ * group's heading says where the two short answers end and the notes' values begin.
  */
 function ChoiceControl({
   def,
@@ -130,9 +136,10 @@ function ChoiceControl({
   const one = mine[0];
   const checkbox = def.type === 'checkbox';
   const value = one ? formatFieldFilter(one).slice(def.id.length + 1) : '';
-  const choices = fieldHasOptions(def.type) ? def.options : fieldIsFreeText(def.type) ? (held ?? []) : [];
+  const options = fieldHasOptions(def.type) ? def.options : [];
+  const heldChoices = fieldIsFreeText(def.type) ? (held ?? []) : [];
   const values = [
-    ...choices.map((o) => ({ value: `eq:${o}`, label: o })),
+    ...options.map((o) => ({ value: `eq:${o}`, label: o })),
     ...(checkbox
       ? [
           { value: 'eq:true', label: 'Checked' },
@@ -146,7 +153,8 @@ function ChoiceControl({
   // A filter from a link that none of these spell (an older link's `eq:false`, an
   // assistant's `empty` on a checkbox) is still drawn, in words, rather than as Any while
   // it narrows the list.
-  if (one && value && !values.some((v) => v.value === value)) {
+  const listed = heldChoices.map((h) => ({ value: `eq:${h}`, label: h }));
+  if (one && value && !values.some((v) => v.value === value) && !listed.some((v) => v.value === value)) {
     values.push({ value, label: fieldFilterLabel(formatFieldFilter(one), [def]) });
   }
   return (
@@ -165,6 +173,15 @@ function ChoiceControl({
           {v.label}
         </option>
       ))}
+      {listed.length > 0 && (
+        <optgroup label="Values">
+          {listed.map((v) => (
+            <option key={v.value} value={v.value}>
+              {v.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </select>
   );
 }

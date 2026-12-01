@@ -77,7 +77,10 @@ describe('FieldsPicker', () => {
     const values = { who: ['Acme', 'Globex'], cat: ['Stale'] };
     const { findByLabelText, history } = harness([], '/notes?notebook=Receipts', values);
     const who = select(await findByLabelText('Merchant'));
-    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Acme', 'Globex', 'Is set', 'Is empty']);
+    // The two short answers first, then the notes' values in a group of their own.
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty', 'Acme', 'Globex']);
+    expect(who.querySelector('optgroup')?.label).toBe('Values');
+    expect([...who.querySelectorAll('optgroup option')].map((o) => o.textContent)).toEqual(['Acme', 'Globex']);
     const cat = select(await findByLabelText('Category'));
     expect([...cat.options].map((o) => o.textContent)).toEqual(['Any', 'Food', 'Travel', 'Is set', 'Is empty']);
     fireEvent.change(who, { target: { value: 'eq:Globex' } });
@@ -88,7 +91,14 @@ describe('FieldsPicker', () => {
     const { findByLabelText } = harness(['who:eq:Initech'], '/notes?notebook=Receipts', { who: ['Acme'] });
     const who = select(await findByLabelText('Merchant'));
     expect(who.value).toBe('eq:Initech');
-    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Acme', 'Is set', 'Is empty', 'Merchant: Initech']);
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty', 'Merchant: Initech', 'Acme']);
+  });
+
+  it('selects a listed value as itself, not as a second option in words', async () => {
+    const { findByLabelText } = harness(['who:eq:Acme'], '/notes?notebook=Receipts', { who: ['Acme'] });
+    const who = select(await findByLabelText('Merchant'));
+    expect(who.value).toBe('eq:Acme');
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Any', 'Is set', 'Is empty', 'Acme']);
   });
 
   it('shows what is set', async () => {
