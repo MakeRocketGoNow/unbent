@@ -125,9 +125,8 @@ export function grantSentence(name: string | null, grant: AssistantGrant, notebo
  * `before` can be missing: the screen opens that way when the grants list failed, so it
  * does not default to the library. Allow must not save in that state. It reads the grant
  * again (`previous`) and saves only once it has a snapshot to put back; a read that
- * fails saves nothing. Putting the snapshot back is tried twice, and if both fail the
- * error says the access change could not be undone, rather than "That did not work"
- * over a grant that did change.
+ * fails saves nothing. If putting the snapshot back fails, the error says the change
+ * could not be undone, rather than "That did not work" over a grant that did change.
  *
  * Answers with where the browser goes next, which is the provider's to say.
  */
@@ -145,19 +144,14 @@ export async function answerConsent(
   const failed = 'That did not work. Try connecting again.';
   let saved = false;
   let snapshot = before;
+  // Once, not again on failure: a retry straight after would meet the same missing
+  // connection or refusal. What matters is that a failure is said, not hidden.
   const putBack = async (): Promise<boolean> => {
-    const had = snapshot;
-    if (!saved || !had) return true;
-    // Twice: the grant is already live, and a blip here would leave it under an error.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await io.save(clientId, had);
-        return true;
-      } catch {
-        // Try once more.
-      }
-    }
-    return false;
+    if (!saved || !snapshot) return true;
+    return io.save(clientId, snapshot).then(
+      () => true,
+      () => false,
+    );
   };
   try {
     if (accept) {

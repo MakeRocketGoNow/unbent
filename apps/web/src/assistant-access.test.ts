@@ -191,8 +191,8 @@ describe('answerConsent', () => {
       consent: async () => ({ error: { message: 'expired' } }),
     });
     expect(await answerConsent(true, 'client-1', everything, deps, limited)).toEqual({ error: GRANT_NOT_UNDONE_MESSAGE });
-    // Widen once, then two attempts to put the restriction back.
-    expect(saves).toBe(3);
+    // Widen once, then one attempt to put the restriction back.
+    expect(saves).toBe(2);
   });
 
   it('reports what the provider refused, and an answer with nowhere to go', async () => {
