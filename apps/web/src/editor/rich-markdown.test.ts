@@ -1348,6 +1348,23 @@ describe('inline images', () => {
     expect(visibleText(v, 1)).toBe('scan');
   });
 
+  /**
+   * A file the note already had that failed anyway is one the browser cannot draw (a
+   * HEIC outside Safari). Its list coming round again, as it does on every open of the
+   * note, must not fetch it again and jump the line.
+   */
+  it('does not retry a picture that failed while its file was already listed', () => {
+    const doc = '![scan](files/scan.heic)\n\nplain';
+    const v = mountWithAttachments(doc, doc.length);
+    v.dispatch({ effects: attachmentsChanged.of(new Set(['scan.heic'])) });
+    image(v)!.dispatchEvent(new Event('error'));
+
+    v.dispatch({ effects: attachmentsChanged.of(new Set(['scan.heic'])) });
+
+    expect(visibleText(v, 1)).toBe('![scan](files/scan.heic)');
+    expect(image(v)).toBeNull();
+  });
+
   /** A list without the file is a file that really is missing: the markdown stays. */
   it('keeps the source of a failed picture whose file is not in the list', () => {
     const doc = '![scan](files/missing.jpg)\n\nplain';

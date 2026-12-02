@@ -9,6 +9,7 @@ import {
   Prec,
   RangeSetBuilder,
   StateEffect,
+  StateField,
   type Text,
   type Transaction,
   type TransactionSpec,
@@ -366,7 +367,8 @@ const waiting = new WeakMap<HTMLElement, () => void>();
 
 /**
  * Attachment images that failed to load, by resolved URL, each with the stored file's
- * name (null for a web image).
+ * name when the failure may have been early (see `forgetArrivedFiles`), and null when it
+ * is a verdict on the file: a web image, or a stored one whose file the note already had.
  *
  * The markdown behind a rendered image hides while the cursor is elsewhere, the way a
  * link's brackets and destination do. That is only safe while there is an image on screen
@@ -382,8 +384,8 @@ const waiting = new WeakMap<HTMLElement, () => void>();
 const failedImages = new Map<string, string | null>();
 
 /**
- * Forgets the failures of stored images whose files the note now has, and says whether
- * there were any.
+ * Forgets the early failures of stored images whose files the note now has, and says
+ * whether there were any.
  *
  * A failure is not always a missing file. A file dropped on the note list becomes a note
  * whose body links the file before its upload has finished (`noteFromFile`), and the note
@@ -394,10 +396,17 @@ const failedImages = new Map<string, string | null>();
  * clears it: the next build draws the picture again, and a file that really is gone is
  * not in that list and stays a line of markdown.
  *
+ * Only a failure that happened while the file was not in the list the view last had
+ * (`knownFiles`), or before it had one, is early. A file that was in it and failed anyway
+ * is one the browser cannot draw (a HEIC outside Safari), and forgetting that would fetch
+ * it in full and jump the line on every open of its note: the card's cover keeps the same
+ * rule for the same file (`NoteCard`). A failure before the first list has arrived counts
+ * as early, so such a file can be tried once more when the list lands, and is then a
+ * verdict.
+ *
  * By name and not by URL, since a name is all the file list carries and the renderer has
- * no note id to resolve one with. That reaches a failure of the same name in another note
- * too, which costs that picture one more request when it is next drawn, and is the same
- * failure again if the file is still not there.
+ * no note id to resolve one with. That reaches an early failure of the same name in
+ * another note too, which costs that picture one more request when it is next drawn.
  */
 function forgetArrivedFiles(names: ReadonlySet<string>): boolean {
   let forgot = false;
@@ -863,7 +872,9 @@ class ImageWidget extends WidgetType {
       // No name in the line: the caption above the picture already says which file.
       if (standInForImage(img, '', (stop) => waiting.set(wrap, stop))) return;
       wrap.remove();
-      failedImages.set(this.url, this.filename);
+      const known = view.state.field(knownFiles, false);
+      const early = this.filename !== null && !known?.has(this.filename);
+      failedImages.set(this.url, early ? this.filename : null);
       view.dispatch({ effects: imageFailed.of(null) });
     };
 
@@ -1622,11 +1633,23 @@ export const pdfNamesChanged = StateEffect.define<null>();
 /**
  * Tells the rich renderer which files the note has now, by stored name.
  *
- * Sent whenever the note's file list changes. An image that failed to load and whose file
- * is in the list is drawn again (see `forgetArrivedFiles`): it failed because it was asked
- * for before its upload had landed.
+ * Sent whenever the note's file list changes. An image that failed to load before its file
+ * was in the list, and whose file is in it now, is drawn again (see `forgetArrivedFiles`):
+ * it failed because it was asked for before its upload had landed.
  */
 export const attachmentsChanged = StateEffect.define<ReadonlySet<string>>();
+
+/**
+ * The note's file names as the view last heard them, or null before it has: what a
+ * failure is judged against when it happens (see `forgetArrivedFiles`).
+ */
+const knownFiles = StateField.define<ReadonlySet<string> | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(attachmentsChanged)) value = e.value;
+    return value;
+  },
+});
 
 /**
  * Tells the rich renderer an image it drew has failed to load (see `failedImages`).
@@ -2428,6 +2451,7 @@ export function richMarkdown(options: RichMarkdownOptions = {}): Extension {
     { decorations: (v) => v.decorations },
   );
   return [
+    knownFiles,
     decorationsPlugin,
     EditorState.transactionFilter.of((tr) => snapCaptionCaret(tr, captions)),
 
