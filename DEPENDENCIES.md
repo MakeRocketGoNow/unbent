@@ -42,7 +42,7 @@ on 0.12. `pins.test.ts` checks it is exact as well. Pick the versions that agree
 persistence-core 0.4.3 (browser persistence 0.2.28) and offline-transactions 1.0.61.
 `npm view <pkg>@<v> dependencies` says which core each release is built on.
 
-**Not 0.12, and still not as of 1.0.0-rc.1.5 (2026-11-11).** The 1.0 release candidate is
+**Not 0.12, and still not as of 1.0.0-rc.1.7 (2026-12-02).** The 1.0 release candidate is
 npm's `latest` now, and `offline-transactions` 1.2 peers on `^1.0.0-rc.0`; neither brings
 `begin({ immediate })` back, so `pnpm outdated` listing them is not a reason to move. 0.12.0 removes `begin({ immediate })`
 from the sync API and queues sync writes behind any mutation in flight; nothing since brings
@@ -72,7 +72,7 @@ it only made every move of the family one package wider. Adding it back for `use
 puts it in this family, at the version built on the same core.
 
 **`@journeyapps/wa-sqlite` ^1.** The persistence adapter peers on `^1.4.1` (still so in
-0.2.37 and in 1.0.0-rc.1.5, 2026-11-11). 2.0 updates PowerSync's own SQLite extension and their write-ahead VFS, neither
+0.2.37 and in 1.0.0-rc.1.7, 2026-12-02). 2.0 updates PowerSync's own SQLite extension and their write-ahead VFS, neither
 of which is used here. Released when the adapter's peer range takes 2; Dependabot ignores
 the major until then.
 
@@ -87,13 +87,13 @@ runtime modules to that. vite-plugin-pwa 2.0.0 still carries Workbox 7.4.1.
 ## Auth: Better Auth
 
 **The family moves in lockstep:** `better-auth`, `@better-auth/mcp`,
-`@better-auth/oauth-provider` and `@better-auth/passkey`, all at one version (1.7.21). A core
+`@better-auth/oauth-provider` and `@better-auth/passkey`, all at one version (1.7.29). A core
 a version ahead of its plugins breaks the types in `apps/api/src/auth.ts`. `passkey` is
 written exactly, the others with `^`; move them all together either way.
 
 ## The Workers runtime: Wrangler and the vitest plugin
 
-**Not held since 2026-11-11.** `wrangler` is `^4.160.1` again; the plugin is exact at 1.8.0
+**Not held since 2026-11-11.** `wrangler` is on a range again (`^4.170.0`); the plugin is exact at 1.10.2
 only for the vitest pairing below. Each brings its own workerd, and every workerd from
 1.20261106 on carries SQLite 3.54.1 (workerd #8239), which fails a statement once the
 cursors its CTE expansions open reach the expression-depth limit (workerd sets 100) with
@@ -142,6 +142,10 @@ each losing the same eight of seventeen files to "Worker exited unexpectedly". (
 the search tests besides, a failure since fixed in the statement; see above.) Keep vitest at
 5.0.3, and keep the plugin exact at a release that passes on it: 1.8.0 passes all seventeen
 files on 5.0.3 (2026-11-11).
+
+Rechecked 2026-12-02 against vitest 5.1.2 on plugin 1.10.2: still broken, nine of eighteen
+files lost the same way. Plugin 1.10.2 passes all eighteen on 5.0.3, so the plugin moved to
+it and vitest stayed.
 
 ## The workflows' actions
 

@@ -21,26 +21,26 @@
     "release": "wrangler deploy --env \"\""
   },
   "dependencies": {
-    "@better-auth/mcp": "^1.7.21",
-    "@better-auth/oauth-provider": "^1.7.21",
-    "@better-auth/passkey": "1.7.21",
+    "@better-auth/mcp": "^1.7.29",
+    "@better-auth/oauth-provider": "^1.7.29",
+    "@better-auth/passkey": "1.7.29",
     "@hono/zod-validator": "^0.9.1",
     "@modelcontextprotocol/server": "^2.4.0",
     "@unbent/clip": "workspace:*",
     "@unbent/enex": "workspace:*",
     "@unbent/shared": "workspace:*",
-    "better-auth": "^1.7.21",
-    "hono": "^4.13.18",
+    "better-auth": "^1.7.29",
+    "hono": "^4.13.23",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261110.1",
-    "@types/node": "^26.6.6",
-    "@zip.js/zip.js": "^2.24.0",
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/node": "^26.6.11",
+    "@zip.js/zip.js": "^2.25.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3",
-    "wrangler": "^4.160.1"
+    "wrangler": "^4.170.0"
   },
   "exports": {
     ".": "./src/index.ts",
