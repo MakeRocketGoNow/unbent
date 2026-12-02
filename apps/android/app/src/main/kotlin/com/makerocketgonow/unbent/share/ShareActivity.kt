@@ -103,7 +103,10 @@ class ShareActivity : ComponentActivity() {
         }
 
         val prefs = Prefs(this)
-        signedIn = prefs.isSignedIn
+        // A sheet the system rebuilt while sign-in was in front keeps what it was before,
+        // not what Prefs says now: read afresh, a sign-in made meanwhile would look like
+        // one that was already there, and `onResume` would not ask Play after it.
+        signedIn = savedInstanceState?.getBoolean(STATE_SIGNED_IN) ?: prefs.isSignedIn
 
         setContent {
             UnbentTheme {
@@ -125,6 +128,11 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SIGNED_IN, signedIn)
+    }
+
     /** Back from sign-in, or from anywhere: the sheet shows the form if there is a session now. */
     override fun onResume() {
         super.onResume()
@@ -142,8 +150,8 @@ class ShareActivity : ComponentActivity() {
          * never for a share made while already signed in, which no other sheet asks for
          * either.
          *
-         * Not covered: a sheet the system destroyed while sign-in was in front comes back
-         * through `onCreate` already signed in, and asks nothing.
+         * A sheet the system destroyed while sign-in was in front comes back through
+         * `onCreate` with the signed-out state it saved, so this still sees the change.
          */
         if (now && !signedIn) recheck = checkAgeInBackground { gateFor(this) }
         signedIn = now
@@ -223,6 +231,8 @@ class ShareActivity : ComponentActivity() {
          * it answers at all; this only stops a Play that never answers holding the share.
          */
         private const val RECHECK_WAIT_MS = 5_000L
+
+        private const val STATE_SIGNED_IN = "signedIn"
     }
 
     /** Both share shapes, normalized to a list. */

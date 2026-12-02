@@ -231,6 +231,24 @@ class AgeGateTest {
     }
 
     @Test
+    fun `a share sheet rebuilt during its sign-in still asks Play after it`() {
+        // Android may destroy the sheet while sign-in is in front. Rebuilt, it must still
+        // know it was signed out, or the sign-in made meanwhile is never checked.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        controller.pause()
+        assertTrue(Prefs(controller.get()).keepSession(SessionCookie("session", "token")))
+        controller.recreate()
+        idle()
+        val share = controller.get()
+        val prefs = Prefs(share)
+        assertTrue(prefs.ageBlocked)
+        assertNull(prefs.session)
+        assertEquals(AgeBlockedActivity::class.java.name, shadowOf(share).nextStartedActivity?.component?.className)
+    }
+
+    @Test
     fun `a save tapped before Play answers waits for the answer`() {
         // Save closes the sheet, which would cancel the re-check and send the share.
         ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
