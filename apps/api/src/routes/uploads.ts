@@ -90,13 +90,23 @@ export const uploads = new Hono<AppEnv>().use('/uploads/*', anyOrigin).put('/upl
      the same as a grant save closing the row. Asked here rather than trusted from
      mint time: a note can leave the grant without a save (it is moved), and a
      read-only grant is not the store's to refuse (`storeAccessOf`).
+
+     Two refusals, two answers. A row with no client id was minted before 0050 named
+     one: it cannot be asked, so it is refused, but asking again does work, and those
+     rows are gone within the half hour a link lives. A connection that has been
+     disconnected or made read only is a different thing: "unknown or expired" would
+     send the assistant to mint again with a tool it may no longer be offered, so it is
+     told plainly that it is no longer allowed.
   */
-  const held = uploadAccess(
-    grant.clientId,
-    grant.clientId ? await connectionGrant(c.env.DB, grant.clientId, grant.userId) : null,
-  );
-  if (!held.ok) {
+  if (!grant.clientId) {
     return c.json({ error: `This upload link is unknown, already used, or expired. ${ASK_AGAIN}` }, 404);
+  }
+  const held = uploadAccess(grant.clientId, await connectionGrant(c.env.DB, grant.clientId, grant.userId));
+  if (!held.ok) {
+    return c.json(
+      { error: 'The assistant that asked for this link can no longer add files to this note, so nothing was attached.' },
+      403,
+    );
   }
 
   /*
