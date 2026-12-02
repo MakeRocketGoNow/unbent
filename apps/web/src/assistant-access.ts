@@ -68,7 +68,7 @@ export const GRANT_NOT_READ_MESSAGE = 'Could not check what this app was given b
 
 /** The new grant is in force and putting the old one back failed. */
 export const GRANT_NOT_UNDONE_MESSAGE =
-  'That did not work, and the access you chose could not be put back. Check Settings › Connected apps.';
+  'That did not work, and what this app had before could not be put back. Check Settings › AI assistants.';
 
 /**
  * What allowing this grant means, as the sentence the consent screen puts above its
