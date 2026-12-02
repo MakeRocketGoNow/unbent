@@ -58,8 +58,7 @@ export class ConnectedAppsRepo {
       .prepare(`DELETE FROM oauthConsent WHERE id = ?1 AND userId = ?2`)
       .bind(consentId, this.userId)
       .run();
-    // Its outstanding upload links too: one works by itself for half an hour, with no
-    // token to have been deleted above. The PUT would refuse them once the consent is
+    // Its outstanding upload links too. The PUT would refuse them once the consent is
     // gone (`uploadAccess`), but closing them here spares the assistant a spent link.
     // All of the account's, as `AssistantGrantsRepo.closeUploadLinks` does.
     await this.db.prepare(`DELETE FROM attachment_uploads WHERE user_id = ?1`).bind(this.userId).run();
