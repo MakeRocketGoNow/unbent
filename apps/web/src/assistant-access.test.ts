@@ -96,7 +96,13 @@ describe('grantIsEmpty', () => {
 
 describe('answerConsent', () => {
   const limited = grant({ notebooks: ['a'], unfiled: false, readOnly: true });
-  function io(over: { save?: () => Promise<void>; consent?: () => Promise<{ data?: { url?: string }; error?: { message?: string } }> } = {}) {
+  function io(
+    over: {
+      save?: () => Promise<void>;
+      consent?: () => Promise<{ data?: { url?: string }; error?: { message?: string } }>;
+      previous?: () => Promise<AssistantGrant>;
+    } = {},
+  ) {
     const calls: string[] = [];
     return {
       calls,
@@ -108,6 +114,8 @@ describe('answerConsent', () => {
         calls.push(`consent ${accept}`);
         return over.consent ? over.consent() : { data: { url: 'https://client.example/callback?code=1' } };
       },
+      // Unread by default: a test that hands over `before` never needs it.
+      previous: over.previous ?? (async () => Promise.reject(new Error('offline'))),
     };
   }
 
@@ -148,19 +156,11 @@ describe('answerConsent', () => {
     expect(fine.calls).toEqual([`save client-1 ${JSON.stringify(everything)}`, 'consent true']);
   });
 
-  it('does not save when it does not know what the app had before', async () => {
-    const everything = grant();
-    const deps = io();
-    expect(await answerConsent(true, 'client-1', everything, deps)).toEqual({ error: GRANT_NOT_READ_MESSAGE });
-    expect(deps.calls).toEqual([]);
-  });
-
   it('reads what the app had when the screen did not, and puts that back', async () => {
     const everything = grant();
-    const deps = io({ consent: async () => ({ error: { message: 'expired' } }) });
-    const withPrevious = { ...deps, previous: async () => limited };
-    expect(await answerConsent(true, 'client-1', everything, withPrevious)).toEqual({ error: 'expired' });
-    expect(withPrevious.calls).toEqual([
+    const deps = io({ consent: async () => ({ error: { message: 'expired' } }), previous: async () => limited });
+    expect(await answerConsent(true, 'client-1', everything, deps)).toEqual({ error: 'expired' });
+    expect(deps.calls).toEqual([
       `save client-1 ${JSON.stringify(everything)}`,
       'consent true',
       `save client-1 ${JSON.stringify(limited)}`,
@@ -170,14 +170,8 @@ describe('answerConsent', () => {
   it('does not save when reading what the app had fails', async () => {
     const everything = grant();
     const deps = io();
-    const withPrevious = {
-      ...deps,
-      previous: async () => {
-        throw new Error('offline');
-      },
-    };
-    expect(await answerConsent(true, 'client-1', everything, withPrevious)).toEqual({ error: GRANT_NOT_READ_MESSAGE });
-    expect(withPrevious.calls).toEqual([]);
+    expect(await answerConsent(true, 'client-1', everything, deps)).toEqual({ error: GRANT_NOT_READ_MESSAGE });
+    expect(deps.calls).toEqual([]);
   });
 
   it('says so when putting the old grant back fails', async () => {

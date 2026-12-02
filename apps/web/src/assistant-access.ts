@@ -137,7 +137,9 @@ export async function answerConsent(
   io: {
     save: (clientId: string, grant: AssistantGrant) => Promise<void>;
     consent: (accept: boolean) => Promise<{ data?: { url?: string } | null; error?: { message?: string } | null }>;
-    previous?: () => Promise<AssistantGrant>;
+    // What the app has now, for when the screen could not read it on open. Required, so
+    // a caller cannot leave Allow with nothing to put back and no way to find it.
+    previous: () => Promise<AssistantGrant>;
   },
   before?: AssistantGrant,
 ): Promise<{ url: string } | { error: string }> {
@@ -157,12 +159,11 @@ export async function answerConsent(
     if (accept) {
       if (!snapshot) {
         try {
-          snapshot = await io.previous?.();
+          snapshot = await io.previous();
         } catch {
           return { error: GRANT_NOT_READ_MESSAGE };
         }
       }
-      if (!snapshot) return { error: GRANT_NOT_READ_MESSAGE };
       await io.save(clientId, grant);
       saved = true;
     }
