@@ -63,8 +63,12 @@ export function grantIsEmpty(grant: AssistantGrant, notebooks: Known): boolean {
 /** What Allow or Save says when "Only some notebooks" has nothing picked: once, for both screens. */
 export const PICK_SOME_MESSAGE = 'Pick at least one notebook, or choose All notebooks.';
 
-/** Allow with no snapshot of the previous grant: save nothing rather than fail open. */
-export const GRANT_NOT_READ_MESSAGE = 'Could not check what this app was given before. Try again.';
+/**
+ * Allow with no snapshot of the previous grant: save nothing rather than fail open. It
+ * only follows the screen's own failed read on open, which said the same thing first,
+ * hence "Still".
+ */
+export const GRANT_NOT_READ_MESSAGE = 'Still could not check what this app was given before. Try again in a moment.';
 
 /** The new grant is in force and putting the old one back failed. */
 export const GRANT_NOT_UNDONE_MESSAGE =
