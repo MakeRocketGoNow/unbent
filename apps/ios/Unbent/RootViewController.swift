@@ -220,10 +220,12 @@ final class RootViewController: UIViewController {
     ///
     /// The blocked screen is put up now, not after the cookies finish leaving. Waiting
     /// on `WKWebsiteDataStore.removeData` left the notes on screen and the web view still
-    /// able to talk to the server as the account, for as long as that call took, which
-    /// is the window the gate exists to close. Cookies still go, so a later load cannot
-    /// pick the session back up; `start` does not wait for them. The Android app swaps
-    /// the same way, as soon as the block is recorded.
+    /// able to talk to the server as the account for as long as that call took, after the
+    /// system had already said the person is a minor. Before an answer the notes show by
+    /// design (`checkAge` runs beside them); once there is one, nothing should go on
+    /// acting as the account. Cookies still go, so a later load cannot pick the session
+    /// back up; `start` does not wait for them. The Android app swaps the same way, as
+    /// soon as the block is recorded.
     private func blockForAge() {
         guard !prefs.ageBlocked else { return }
         prefs.ageBlocked = true
