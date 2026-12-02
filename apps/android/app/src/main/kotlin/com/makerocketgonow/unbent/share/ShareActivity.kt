@@ -1,5 +1,6 @@
 package com.makerocketgonow.unbent.share
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -16,8 +17,10 @@ import androidx.work.Data
 import com.makerocketgonow.unbent.Prefs
 import com.makerocketgonow.unbent.R
 import com.makerocketgonow.unbent.api.UnbentApi
+import com.makerocketgonow.unbent.ui.AgeGate
 import com.makerocketgonow.unbent.ui.CaptureSheet
 import com.makerocketgonow.unbent.ui.SignInActivity
+import com.makerocketgonow.unbent.ui.checkAgeInBackground
 import com.makerocketgonow.unbent.ui.stopIfAgeBlocked
 import com.makerocketgonow.unbent.ui.theme.UnbentTheme
 import java.util.UUID
@@ -117,7 +120,23 @@ class ShareActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (stopIfAgeBlocked()) return
-        signedIn = Prefs(this).isSignedIn
+        val now = Prefs(this).isSignedIn
+        /*
+         * Signed in just now, by the sign-in screen this sheet opened: ask Play here too.
+         * That screen asks on its own `lifecycleScope`, and it finishes the moment it has a
+         * cookie, so an answer slower than the sign-in is cancelled with it and records
+         * nothing. From the launcher `MainActivity` asks again after sign-in; nothing did
+         * here, and the share went out as the account. This sheet stays under the sign-in
+         * screen in its task, so its scope outlives the sign-in, and a Minor answer signs
+         * out and puts up the blocked screen before or after Save (the upload reads the
+         * block before it sends). Only on the change, never for a share made while already
+         * signed in, which no other sheet asks for either.
+         *
+         * Not covered: a sheet the system destroyed while sign-in was in front comes back
+         * through `onCreate` already signed in, and asks nothing.
+         */
+        if (now && !signedIn) checkAgeInBackground { gateFor(this) }
+        signedIn = now
     }
 
     private fun save(typed: String, notebook: String?, tags: List<String>) {
@@ -159,6 +178,11 @@ class ShareActivity : ComponentActivity() {
         val id = jobId
         thread { Staging.clear(appContext, id) }
         finish()
+    }
+
+    companion object {
+        /** Where the re-check after sign-in asks Play. A parameter so tests can hand in a fake. */
+        internal var gateFor: (Context) -> AgeGate = { AgeGate.forApp(it) }
     }
 
     /** Both share shapes, normalized to a list. */

@@ -130,9 +130,9 @@ class AgeGate(private val manager: AgeSignalsManager) {
 /**
  * Keeps someone Play has said is under [MINIMUM_AGE] out of the app, from the activities a
  * person can open it by: the launcher's [MainActivity] and the deep-linked
- * [SignInActivity]. The share sheet needs a session, which a block clears, and also
- * stops on a recorded block itself so a share cannot wait for a sign-in the app will
- * not allow.
+ * [SignInActivity]. The share sheet needs a session, which a block clears; it also
+ * stops on a recorded block itself, so a share cannot wait for a sign-in the app will
+ * not allow, and asks Play again after a sign-in it opened (`ShareActivity.onResume`).
  *
  * Two halves, because [MainActivity] needs them apart. [stopIfAgeBlocked] is synchronous and
  * comes first in `onCreate`, before anything else is decided. [checkAgeInBackground] asks
@@ -180,6 +180,13 @@ fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forAp
  * is started with `CLEAR_TASK` either way, so it still replaces whatever sign-in just
  * opened. `finish()` itself is skipped only when it has already been called, which is
  * a no-op that would otherwise look like a second close.
+ *
+ * That covers only an answer that lands between `finish()` and the activity being
+ * destroyed. The check runs on `lifecycleScope`, so one still out at destroy is cancelled
+ * and records nothing. It is not kept alive past the activity on purpose: Play draws its
+ * prompt over the activity it was handed, and holding a destroyed one would be worse.
+ * Whoever opened sign-in asks again instead: `MainActivity` after a launcher sign-in,
+ * `ShareActivity` after a share's.
  */
 private fun Activity.blockForAge() {
     val prefs = Prefs(this)

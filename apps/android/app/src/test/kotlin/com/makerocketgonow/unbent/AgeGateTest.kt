@@ -162,10 +162,12 @@ class AgeGateTest {
     }
 
     @Test
-    fun `a minor arriving after sign-in has finished is still recorded and signed out`() {
+    fun `a minor arriving between finish and destroy is still recorded and signed out`() {
         // finishSignIn writes the cookie and calls finish() on the same beat Play may
         // still be answering. Returning from blockForAge because the activity is
-        // finishing would leave that cookie in place for the share sheet.
+        // finishing would leave that cookie in place for the share sheet. An answer that
+        // arrives after destroy is cancelled instead; the share sheet's own re-check
+        // below is what covers that one.
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         assertFalse(activity.enforceAgeGate { AgeGate(fake(result = range(13, 15))) })
         signedIn(activity)
@@ -208,9 +210,45 @@ class AgeGateTest {
         assertEquals(AgeBlockedActivity::class.java.name, shadowOf(share).nextStartedActivity?.component?.className)
     }
 
+    @Test
+    fun `a share whose sign-in just finished asks Play again`() {
+        // The sign-in screen's own check dies with it, so a minor signing in from the
+        // share sheet would otherwise have their share sent as the account.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        val share = controller.get()
+        assertFalse(Prefs(share).ageBlocked)
+        controller.pause()
+        assertTrue(Prefs(share).keepSession(SessionCookie("session", "token")))
+        controller.resume()
+        idle()
+        val prefs = Prefs(share)
+        assertTrue(prefs.ageBlocked)
+        assertNull(prefs.session)
+        assertTrue(share.isFinishing)
+        assertEquals(AgeBlockedActivity::class.java.name, shadowOf(share).nextStartedActivity?.component?.className)
+    }
+
+    @Test
+    fun `a share made while already signed in does not ask Play`() {
+        val manager = fake(result = range(13, 15))
+        ShareActivity.gateFor = { AgeGate(manager) }
+        val seed = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        signedIn(seed)
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        controller.pause().resume()
+        idle()
+        val prefs = Prefs(controller.get())
+        assertFalse(prefs.ageBlocked)
+        assertNotNull(prefs.session)
+    }
+
     @After
     fun restoreGate() {
         AgeBlockedActivity.gateFor = { AgeGate.forApp(it) }
+        ShareActivity.gateFor = { AgeGate.forApp(it) }
     }
 
     private fun checkAgainWith(manager: FakeAgeSignalsManager): AgeBlockedActivity {
