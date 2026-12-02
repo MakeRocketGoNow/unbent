@@ -58,7 +58,8 @@ import {
 import { Editor } from './Editor.js';
 import { indexUploadedFile } from '../index-files.js';
 import { Preview } from './Preview.js';
-import { useAttachmentFilenames, usePdfAttachments } from '../usePdfAttachments.js';
+import { useAttachmentFilenames } from '../useAttachmentFilenames.js';
+import { usePdfAttachments } from '../usePdfAttachments.js';
 import { EditorToolbar, type NoteView } from './EditorToolbar.js';
 import { Attachments } from './Attachments.js';
 import { ResizeHandle } from './ResizeHandle.js';
