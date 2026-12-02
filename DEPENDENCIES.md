@@ -93,7 +93,7 @@ written exactly, the others with `^`; move them all together either way.
 
 ## The Workers runtime: Wrangler and the vitest plugin
 
-**Not held since 2026-11-11.** `wrangler` is `^4.160.1` again; the plugin is exact at 1.8.0
+**Not held since 2026-11-11.** `wrangler` is `^4.160.1` again; the plugin is exact at 1.10.2
 only for the vitest pairing below. Each brings its own workerd, and every workerd from
 1.20261106 on carries SQLite 3.54.1 (workerd #8239), which fails a statement once the
 cursors its CTE expansions open reach the expression-depth limit (workerd sets 100) with
@@ -142,6 +142,10 @@ each losing the same eight of seventeen files to "Worker exited unexpectedly". (
 the search tests besides, a failure since fixed in the statement; see above.) Keep vitest at
 5.0.3, and keep the plugin exact at a release that passes on it: 1.8.0 passes all seventeen
 files on 5.0.3 (2026-11-11).
+
+Rechecked 2026-12-02 against vitest 5.1.2 on plugin 1.10.2: still broken, nine of eighteen
+files lost the same way. Plugin 1.10.2 passes all eighteen on 5.0.3, so the plugin moved to
+it and vitest stayed.
 
 ## The workflows' actions
 
