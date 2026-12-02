@@ -3,7 +3,7 @@ import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/vi
 import { Compartment, EditorState } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { languages } from '@codemirror/language-data';
-import { caretRoom, pdfNamesChanged, richMarkdown } from '../editor/rich-markdown.js';
+import { attachmentsChanged, caretRoom, pdfNamesChanged, richMarkdown } from '../editor/rich-markdown.js';
 import { markdownKeymap } from '../editor/markdown-commands.js';
 import { tableTools } from '../editor/table-toolbar.js';
 import { fileDropCursor } from '../editor/drop-cursor.js';
@@ -74,6 +74,13 @@ interface EditorProps {
    */
   pdfFilenames?: ReadonlySet<string>;
   /**
+   * Names of every file this note has, for the rich renderer.
+   *
+   * A picture that failed to load is drawn again when its file shows up here: it was
+   * asked for before its upload had finished. See `attachmentsChanged`.
+   */
+  attachmentFilenames?: ReadonlySet<string>;
+  /**
    * Take focus when the view mounts.
    *
    * On by default, which is what opening a note should do: you clicked it to write in it.
@@ -139,6 +146,7 @@ export function Editor({
   pathOpener,
   rich = false,
   pdfFilenames,
+  attachmentFilenames,
   autoFocus = true,
   onEscape,
   onViewReady,
@@ -444,6 +452,19 @@ export function Editor({
     if (!view || !rich) return;
     view.dispatch({ effects: pdfNamesChanged.of(null) });
   }, [pdfFilenames, rich]);
+
+  /**
+   * Draw a picture again once its file exists.
+   *
+   * A note made from a dropped file links the file before its upload lands, and opens at
+   * once, so its picture can be asked for too early and remembered as missing. The note's
+   * file list changing is the moment the answer would be different.
+   */
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !rich || !attachmentFilenames) return;
+    view.dispatch({ effects: attachmentsChanged.of(attachmentFilenames) });
+  }, [attachmentFilenames, rich]);
 
   /**
    * Going offline and coming back. Reconfigured in place: rebuilding the view would throw

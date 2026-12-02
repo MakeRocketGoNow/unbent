@@ -9,6 +9,7 @@ import {
   Prec,
   RangeSetBuilder,
   StateEffect,
+  StateField,
   type Text,
   type Transaction,
   type TransactionSpec,
@@ -365,7 +366,9 @@ class TaskWidget extends WidgetType {
 const waiting = new WeakMap<HTMLElement, () => void>();
 
 /**
- * Attachment images that failed to load, by resolved URL.
+ * Attachment images that failed to load, by resolved URL, each with the stored file's
+ * name when the failure may have been early (see `forgetArrivedFiles`), and null when it
+ * is a verdict on the file: a web image, or a stored one whose file the note already had.
  *
  * The markdown behind a rendered image hides while the cursor is elsewhere, the way a
  * link's brackets and destination do. That is only safe while there is an image on screen
@@ -378,7 +381,43 @@ const waiting = new WeakMap<HTMLElement, () => void>();
  * Module-level for the same reason `expandedPdfs` is: the widget is destroyed whenever its
  * line scrolls out of the viewport, and the failure has to survive that.
  */
-const failedImages = new Set<string>();
+const failedImages = new Map<string, string | null>();
+
+/**
+ * Forgets the early failures of stored images whose files the note now has, and says
+ * whether there were any.
+ *
+ * A failure is not always a missing file. A file dropped on the note list becomes a note
+ * whose body links the file before its upload has finished (`noteFromFile`), and the note
+ * opens straight away, so the picture is asked for, answered 404, and remembered as
+ * missing a moment before the file lands. Remembered for the rest of the session, it left
+ * the note showing its markdown until a reload, with the file sitting in the attachments
+ * panel right above it. So the note's file list arriving with the name in it is what
+ * clears it: the next build draws the picture again, and a file that really is gone is
+ * not in that list and stays a line of markdown.
+ *
+ * Only a failure that happened while the file was not in the list the view last had
+ * (`knownFiles`), or before it had one, is early. A file that was in it and failed anyway
+ * is one the browser cannot draw (a HEIC outside Safari), and forgetting that would fetch
+ * it in full and jump the line on every open of its note: the card's cover keeps the same
+ * rule for the same file (`NoteCard`). A failure before the first list has arrived counts
+ * as early, so such a file can be tried once more when the list lands, and is then a
+ * verdict.
+ *
+ * By name and not by URL, since a name is all the file list carries and the renderer has
+ * no note id to resolve one with. That reaches an early failure of the same name in
+ * another note too, which costs that picture one more request when it is next drawn.
+ */
+function forgetArrivedFiles(names: ReadonlySet<string>): boolean {
+  let forgot = false;
+  for (const [src, filename] of failedImages) {
+    if (filename !== null && names.has(filename)) {
+      failedImages.delete(src);
+      forgot = true;
+    }
+  }
+  return forgot;
+}
 
 /** Forgets every failure. Exists for tests, like `resetExpandedPdfs`. */
 export function resetFailedImages(): void {
@@ -833,7 +872,9 @@ class ImageWidget extends WidgetType {
       // No name in the line: the caption above the picture already says which file.
       if (standInForImage(img, '', (stop) => waiting.set(wrap, stop))) return;
       wrap.remove();
-      failedImages.add(this.url);
+      const known = view.state.field(knownFiles, false);
+      const early = this.filename !== null && !known?.has(this.filename);
+      failedImages.set(this.url, early ? this.filename : null);
       view.dispatch({ effects: imageFailed.of(null) });
     };
 
@@ -1588,6 +1629,27 @@ export interface RichMarkdownOptions {
  * "repaint", and costs one rebuild.
  */
 export const pdfNamesChanged = StateEffect.define<null>();
+
+/**
+ * Tells the rich renderer which files the note has now, by stored name.
+ *
+ * Sent whenever the note's file list changes. An image that failed to load before its file
+ * was in the list, and whose file is in it now, is drawn again (see `forgetArrivedFiles`):
+ * it failed because it was asked for before its upload had landed.
+ */
+export const attachmentsChanged = StateEffect.define<ReadonlySet<string>>();
+
+/**
+ * The note's file names as the view last heard them, or null before it has: what a
+ * failure is judged against when it happens (see `forgetArrivedFiles`).
+ */
+const knownFiles = StateField.define<ReadonlySet<string> | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(attachmentsChanged)) value = e.value;
+    return value;
+  },
+});
 
 /**
  * Tells the rich renderer an image it drew has failed to load (see `failedImages`).
@@ -2351,11 +2413,17 @@ export function richMarkdown(options: RichMarkdownOptions = {}): Extension {
         // matters for the same reason: a reveal only happens in a focused editor (see
         // `reveals`), so gaining or losing focus changes what is shown even with the
         // selection unmoved. The effects cover the inputs that change without a transaction
-        // of their own: the attachment list arriving after the view was built, and an
-        // image failing to load.
-        const repaint = update.transactions.some((tr) =>
-          tr.effects.some((e) => e.is(pdfNamesChanged) || e.is(imageFailed)),
-        );
+        // of their own: the attachment list arriving after the view was built, an image
+        // failing to load, and the file of one that failed arriving.
+        let repaint = false;
+        for (const tr of update.transactions) {
+          for (const e of tr.effects) {
+            // The forgetting runs for every list, not only until something else has
+            // already asked for a repaint.
+            if (e.is(attachmentsChanged) && forgetArrivedFiles(e.value)) repaint = true;
+            if (e.is(pdfNamesChanged) || e.is(imageFailed)) repaint = true;
+          }
+        }
         /*
            The parse finishing is a repaint too. CodeMirror parses only for twenty
            milliseconds when a state is created and does the rest in idle time, and that
@@ -2383,6 +2451,7 @@ export function richMarkdown(options: RichMarkdownOptions = {}): Extension {
     { decorations: (v) => v.decorations },
   );
   return [
+    knownFiles,
     decorationsPlugin,
     EditorState.transactionFilter.of((tr) => snapCaptionCaret(tr, captions)),
 
