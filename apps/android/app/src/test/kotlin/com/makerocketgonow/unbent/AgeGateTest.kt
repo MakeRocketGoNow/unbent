@@ -231,6 +231,31 @@ class AgeGateTest {
     }
 
     @Test
+    fun `a save tapped before Play answers waits for the answer`() {
+        // Save closes the sheet, which would cancel the re-check and send the share.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        val share = controller.get()
+        // Let staging finish first, so Save has something to send.
+        repeat(50) {
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        controller.pause()
+        assertTrue(Prefs(share).keepSession(SessionCookie("session", "token")))
+        controller.resume()
+        share.save("", null, emptyList())
+        assertFalse(share.isFinishing)
+        idle()
+        val prefs = Prefs(share)
+        assertTrue(prefs.ageBlocked)
+        assertNull(prefs.session)
+        assertTrue(share.isFinishing)
+        assertEquals(AgeBlockedActivity::class.java.name, shadowOf(share).nextStartedActivity?.component?.className)
+    }
+
+    @Test
     fun `a share made while already signed in does not ask Play`() {
         val manager = fake(result = range(13, 15))
         ShareActivity.gateFor = { AgeGate(manager) }

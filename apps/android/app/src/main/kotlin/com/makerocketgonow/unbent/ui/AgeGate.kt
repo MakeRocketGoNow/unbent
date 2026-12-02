@@ -16,6 +16,7 @@ import com.google.android.play.agesignals.model.AgeSignalsStatus
 import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import com.makerocketgonow.unbent.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -162,12 +163,14 @@ fun ComponentActivity.stopIfAgeBlocked(): Boolean {
     return true
 }
 
-/** Asks Play, and blocks on a [AgeVerdict.Minor]. `gate` is a parameter so tests can hand in a fake. */
-fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forApp(this) }) {
+/**
+ * Asks Play, and blocks on a [AgeVerdict.Minor]. `gate` is a parameter so tests can hand in a
+ * fake. Returns the check, for a caller that must not act before it has answered.
+ */
+fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forApp(this) }): Job =
     lifecycleScope.launch {
         if (gate().check(this@checkAgeInBackground) == AgeVerdict.Minor) blockForAge()
     }
-}
 
 /**
  * Records the block, signs out, and replaces everything on the back stack with the blocked

@@ -9,10 +9,12 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
 import com.makerocketgonow.unbent.Prefs
 import com.makerocketgonow.unbent.R
@@ -23,6 +25,9 @@ import com.makerocketgonow.unbent.ui.SignInActivity
 import com.makerocketgonow.unbent.ui.checkAgeInBackground
 import com.makerocketgonow.unbent.ui.stopIfAgeBlocked
 import com.makerocketgonow.unbent.ui.theme.UnbentTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -47,6 +52,10 @@ class ShareActivity : ComponentActivity() {
     private var title by mutableStateOf("")
     private var signedIn by mutableStateOf(false)
     private var text = ""
+
+    /** The ask after a sign-in this sheet opened, while it may still be out (see [onResume]). */
+    private var recheck: Job? = null
+    private var waitingToSave = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,18 +137,43 @@ class ShareActivity : ComponentActivity() {
          * nothing. From the launcher `MainActivity` asks again after sign-in; nothing did
          * here, and the share went out as the account. This sheet stays under the sign-in
          * screen in its task, so its scope outlives the sign-in, and a Minor answer signs
-         * out and puts up the blocked screen before or after Save (the upload reads the
-         * block before it sends). Only on the change, never for a share made while already
-         * signed in, which no other sheet asks for either.
+         * out and puts up the blocked screen. Save waits for it (see [save]), since Save
+         * closes this sheet and would cancel the check the same way. Only on the change,
+         * never for a share made while already signed in, which no other sheet asks for
+         * either.
          *
          * Not covered: a sheet the system destroyed while sign-in was in front comes back
          * through `onCreate` already signed in, and asks nothing.
          */
-        if (now && !signedIn) checkAgeInBackground { gateFor(this) }
+        if (now && !signedIn) recheck = checkAgeInBackground { gateFor(this) }
         signedIn = now
     }
 
-    private fun save(typed: String, notebook: String?, tags: List<String>) {
+    /**
+     * Saves once the re-check after sign-in has answered, if one is still out.
+     *
+     * Save closes the sheet, and closing it cancels the check on its `lifecycleScope`: a
+     * Save tapped before Play answered sent the share as the account, the hole the
+     * re-check exists to close. The wait is bounded by [RECHECK_WAIT_MS] and then saves,
+     * because every other failure to hear from Play lets the person in too (`AgeGate`),
+     * and a Save that did nothing for good would be worse. A second tap while it waits
+     * does nothing, so one share is one upload.
+     */
+    @VisibleForTesting
+    internal fun save(typed: String, notebook: String?, tags: List<String>) {
+        if (waitingToSave) return
+        val pending = recheck
+        if (pending == null || !pending.isActive) return saveNow(typed, notebook, tags)
+        waitingToSave = true
+        lifecycleScope.launch {
+            withTimeoutOrNull(RECHECK_WAIT_MS) { pending.join() }
+            waitingToSave = false
+            // A Minor answer has already put the blocked screen up and closed this sheet.
+            if (!isFinishing) saveNow(typed, notebook, tags)
+        }
+    }
+
+    private fun saveNow(typed: String, notebook: String?, tags: List<String>) {
         if (stopIfAgeBlocked()) return
         val files = staged ?: return
         // A title cleared by hand gets the derived one back, as the iOS sheet does: otherwise
@@ -183,6 +217,12 @@ class ShareActivity : ComponentActivity() {
     companion object {
         /** Where the re-check after sign-in asks Play. A parameter so tests can hand in a fake. */
         internal var gateFor: (Context) -> AgeGate = { AgeGate.forApp(it) }
+
+        /**
+         * How long Save waits on that re-check. Play answers in well under a second where
+         * it answers at all; this only stops a Play that never answers holding the share.
+         */
+        private const val RECHECK_WAIT_MS = 5_000L
     }
 
     /** Both share shapes, normalized to a list. */
