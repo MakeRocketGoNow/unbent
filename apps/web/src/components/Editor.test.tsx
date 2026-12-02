@@ -346,3 +346,32 @@ describe('Editor across a remount', () => {
     expect(counts).toEqual([1, 0]);
   });
 });
+
+/**
+ * A note made from a dropped file links the file before its upload lands, so its picture
+ * can fail before the file exists. The note's file list arriving with the name is what
+ * draws it again, and that has to reach the renderer from the prop: a list that changes
+ * after mount is no edit, scroll or selection, so nothing else would repaint.
+ */
+describe('Editor with a picture whose file arrives late', () => {
+  afterEach(cleanup);
+
+  it('draws the picture again once the file list names it', () => {
+    const body = '![scan](files/late.png)\n\nplain';
+    const editor = (names: ReadonlySet<string>) => (
+      <Editor noteId="n1" initialValue={body} rich attachmentFilenames={names} onChange={() => {}} />
+    );
+    const { container, rerender } = render(editor(new Set()));
+    const image = () => container.querySelector<HTMLImageElement>('.cm-md-image img');
+
+    expect(image()).not.toBeNull();
+    act(() => {
+      image()!.dispatchEvent(new Event('error'));
+    });
+    expect(image()).toBeNull();
+
+    rerender(editor(new Set(['late.png'])));
+
+    expect(image()?.getAttribute('src')).toContain('late.png');
+  });
+});
