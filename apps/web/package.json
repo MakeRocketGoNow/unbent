@@ -56,7 +56,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261110.1",
+    "@cloudflare/workers-types": "^5.20261201.1",
     "@posthog/cli": "^0.20.2",
     "@tanstack/router-plugin": "^1.170.0",
     "@testing-library/react": "^16.3.3",
