@@ -64,6 +64,17 @@ export function grantIsEmpty(grant: AssistantGrant, notebooks: Known): boolean {
 export const PICK_SOME_MESSAGE = 'Pick at least one notebook, or choose All notebooks.';
 
 /**
+ * Allow with no snapshot of the previous grant: save nothing rather than fail open. It
+ * only follows the screen's own failed read on open, which said the same thing first,
+ * hence "Still".
+ */
+export const GRANT_NOT_READ_MESSAGE = 'Still could not check what this app was given before. Try again in a moment.';
+
+/** The new grant is in force and putting the old one back failed. */
+export const GRANT_NOT_UNDONE_MESSAGE =
+  'That did not work, and what this app had before could not be put back. Check Settings › AI assistants.';
+
+/**
  * What allowing this grant means, as the sentence the consent screen puts above its
  * buttons. `name` is the app's, or null for one that gave none, which is "it".
  *
@@ -115,6 +126,12 @@ export function grantSentence(name: string | null, grant: AssistantGrant, notebo
  * an app held to two and then meeting an error would leave it with the library under a
  * message saying nothing happened.
  *
+ * `before` can be missing: the screen opens that way when the grants list failed, so it
+ * does not default to the library. Allow must not save in that state. It reads the grant
+ * again (`previous`) and saves only once it has a snapshot to put back; a read that
+ * fails saves nothing. If putting the snapshot back fails, the error says the change
+ * could not be undone, rather than "That did not work" over a grant that did change.
+ *
  * Answers with where the browser goes next, which is the provider's to say.
  */
 export async function answerConsent(
@@ -124,27 +141,43 @@ export async function answerConsent(
   io: {
     save: (clientId: string, grant: AssistantGrant) => Promise<void>;
     consent: (accept: boolean) => Promise<{ data?: { url?: string } | null; error?: { message?: string } | null }>;
+    // What the app has now, for when the screen could not read it on open. Required, so
+    // a caller cannot leave Allow with nothing to put back and no way to find it.
+    previous: () => Promise<AssistantGrant>;
   },
   before?: AssistantGrant,
 ): Promise<{ url: string } | { error: string }> {
   const failed = 'That did not work. Try connecting again.';
   let saved = false;
-  // What the app had before, back in place; its own failure changes nothing we can say.
-  const undo = async () => {
-    if (saved && before) await io.save(clientId, before).catch(() => {});
+  let snapshot = before;
+  // Once, not again on failure: a retry straight after would meet the same missing
+  // connection or refusal. What matters is that a failure is said, not hidden.
+  const putBack = async (): Promise<boolean> => {
+    if (!saved || !snapshot) return true;
+    return io.save(clientId, snapshot).then(
+      () => true,
+      () => false,
+    );
   };
   try {
     if (accept) {
+      if (!snapshot) {
+        try {
+          snapshot = await io.previous();
+        } catch {
+          return { error: GRANT_NOT_READ_MESSAGE };
+        }
+      }
       await io.save(clientId, grant);
       saved = true;
     }
     const result = await io.consent(accept);
     const url = result.error ? undefined : result.data?.url;
     if (url) return { url };
-    await undo();
+    if (!(await putBack())) return { error: GRANT_NOT_UNDONE_MESSAGE };
     return { error: result.error ? result.error.message || failed : 'The sign-in service did not say where to go next.' };
   } catch (err) {
-    await undo();
+    if (!(await putBack())) return { error: GRANT_NOT_UNDONE_MESSAGE };
     return { error: (err as Error).message || failed };
   }
 }

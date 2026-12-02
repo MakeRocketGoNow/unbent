@@ -64,7 +64,9 @@ export const Route = createFileRoute('/consent')({
  * Allow saves the choice and then asks the provider to record the consent, in that
  * order. A saved choice grants nothing until there is a consent, so if the second half
  * fails nothing was given; the other order would connect the app first and restrict it
- * a moment later.
+ * a moment later. An app that is already connected is live the moment the grant saves,
+ * so Allow reads what it had if this screen could not, and does not save until it has
+ * a snapshot to put back.
  *
  * It is behind the session gate like any other app route, which is what makes the
  * sign-in-then-consent order work: an unauthenticated visit bounces to /login carrying this
@@ -78,8 +80,8 @@ function ConsentPage() {
   const [grant, setGrant] = useState<AssistantGrant>(FULL_GRANT);
   // Whether what this app was given before has been read; Allow waits for it.
   const [ready, setReady] = useState(false);
-  // What it was given before, put back should Allow fail part way. Unknown, and so
-  // nothing to put back, only when what it had could not be read.
+  // What it was given before, put back should Allow fail part way. Unknown only when
+  // the grants list failed: Allow then reads it again, and does not save until it has.
   const [before, setBefore] = useState<AssistantGrant | undefined>(undefined);
   // Set by a press of Allow with nothing picked, and cleared by the next change.
   const [pickSome, setPickSome] = useState(false);
@@ -139,7 +141,16 @@ function ConsentPage() {
       accept,
       clientId!,
       grant,
-      { save: saveAssistantGrant, consent: (yes) => oauth2.consent({ accept: yes }) },
+      {
+        save: saveAssistantGrant,
+        consent: (yes) => oauth2.consent({ accept: yes }),
+        // When the grants list failed on open, read it now. A failure here saves
+        // nothing, so a restriction is not dropped under "That did not work".
+        previous: async () => {
+          const grants = await listAssistantGrants();
+          return grants[clientId!] ?? FULL_GRANT;
+        },
+      },
       before,
     );
     if ('error' in result) {

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { AssistantGrant, NotebookSummary } from '@unbent/shared';
-import { answerConsent, grantIsEmpty, grantSentence, grantSummary, grantedNotebooks, PICK_SOME_MESSAGE } from './assistant-access.js';
+import {
+  answerConsent,
+  GRANT_NOT_READ_MESSAGE,
+  GRANT_NOT_UNDONE_MESSAGE,
+  grantIsEmpty,
+  grantSentence,
+  grantSummary,
+  grantedNotebooks,
+  PICK_SOME_MESSAGE,
+} from './assistant-access.js';
 
 const nb = (id: string, name: string): NotebookSummary => ({ id, name, count: 3, fields: 0, purpose: null, emoji: null });
 const notebooks = [nb('a', 'Coupons'), nb('b', 'Receipts'), nb('c', 'Travel')];
@@ -87,7 +96,13 @@ describe('grantIsEmpty', () => {
 
 describe('answerConsent', () => {
   const limited = grant({ notebooks: ['a'], unfiled: false, readOnly: true });
-  function io(over: { save?: () => Promise<void>; consent?: () => Promise<{ data?: { url?: string }; error?: { message?: string } }> } = {}) {
+  function io(
+    over: {
+      save?: () => Promise<void>;
+      consent?: () => Promise<{ data?: { url?: string }; error?: { message?: string } }>;
+      previous?: () => Promise<AssistantGrant>;
+    } = {},
+  ) {
     const calls: string[] = [];
     return {
       calls,
@@ -99,19 +114,21 @@ describe('answerConsent', () => {
         calls.push(`consent ${accept}`);
         return over.consent ? over.consent() : { data: { url: 'https://client.example/callback?code=1' } };
       },
+      // Unread by default: a test that hands over `before` never needs it.
+      previous: over.previous ?? (async () => Promise.reject(new Error('offline'))),
     };
   }
 
   it('saves the grant before it tells the provider, and goes where the provider says', async () => {
     const deps = io();
-    expect(await answerConsent(true, 'client-1', limited, deps)).toEqual({ url: 'https://client.example/callback?code=1' });
+    expect(await answerConsent(true, 'client-1', limited, deps, grant())).toEqual({ url: 'https://client.example/callback?code=1' });
     expect(deps.calls).toEqual([`save client-1 ${JSON.stringify(limited)}`, 'consent true']);
   });
 
   // The whole point of the order: no consent without its limits.
   it('never asks the provider when the grant did not save', async () => {
     const deps = io({ save: async () => Promise.reject(new Error('You are offline.')) });
-    expect(await answerConsent(true, 'client-1', limited, deps)).toEqual({ error: 'You are offline.' });
+    expect(await answerConsent(true, 'client-1', limited, deps, grant())).toEqual({ error: 'You are offline.' });
     expect(deps.calls).toEqual([`save client-1 ${JSON.stringify(limited)}`]);
   });
 
@@ -139,8 +156,45 @@ describe('answerConsent', () => {
     expect(fine.calls).toEqual([`save client-1 ${JSON.stringify(everything)}`, 'consent true']);
   });
 
+  it('reads what the app had when the screen did not, and puts that back', async () => {
+    const everything = grant();
+    const deps = io({ consent: async () => ({ error: { message: 'expired' } }), previous: async () => limited });
+    expect(await answerConsent(true, 'client-1', everything, deps)).toEqual({ error: 'expired' });
+    expect(deps.calls).toEqual([
+      `save client-1 ${JSON.stringify(everything)}`,
+      'consent true',
+      `save client-1 ${JSON.stringify(limited)}`,
+    ]);
+  });
+
+  it('does not save when reading what the app had fails', async () => {
+    const everything = grant();
+    const deps = io();
+    expect(await answerConsent(true, 'client-1', everything, deps)).toEqual({ error: GRANT_NOT_READ_MESSAGE });
+    expect(deps.calls).toEqual([]);
+  });
+
+  it('says so when putting the old grant back fails', async () => {
+    const everything = grant();
+    let saves = 0;
+    const deps = io({
+      save: async () => {
+        saves += 1;
+        if (saves > 1) throw new Error('offline');
+      },
+      consent: async () => ({ error: { message: 'expired' } }),
+    });
+    expect(await answerConsent(true, 'client-1', everything, deps, limited)).toEqual({ error: GRANT_NOT_UNDONE_MESSAGE });
+    // Widen once, then one attempt to put the restriction back.
+    expect(saves).toBe(2);
+  });
+
   it('reports what the provider refused, and an answer with nowhere to go', async () => {
-    expect(await answerConsent(true, 'c', limited, io({ consent: async () => ({ error: { message: 'expired' } }) }))).toEqual({ error: 'expired' });
-    expect(await answerConsent(true, 'c', limited, io({ consent: async () => ({ data: {} }) }))).toEqual({ error: 'The sign-in service did not say where to go next.' });
+    expect(await answerConsent(true, 'c', limited, io({ consent: async () => ({ error: { message: 'expired' } }) }), grant())).toEqual({
+      error: 'expired',
+    });
+    expect(await answerConsent(true, 'c', limited, io({ consent: async () => ({ data: {} }) }), grant())).toEqual({
+      error: 'The sign-in service did not say where to go next.',
+    });
   });
 });
