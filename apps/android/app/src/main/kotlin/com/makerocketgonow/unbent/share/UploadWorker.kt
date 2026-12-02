@@ -101,7 +101,14 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             if (!awaitSession(prefs)) {
                 // Gave up, or never finished signing in. Say so rather than dropping it
                 // silently: the user shared something and deserves to know it did not land.
-                CaptureNotifications.signInNeeded(context, jobId, title)
+                // A block recorded during the wait is not a sign-in anyone can make: "sign
+                // in, then share again" would tap through to the blocked screen, so it says
+                // only that the capture did not save, as a block found before the wait does.
+                if (prefs.ageBlocked) {
+                    CaptureNotifications.failed(context, jobId, title)
+                } else {
+                    CaptureNotifications.signInNeeded(context, jobId, title)
+                }
                 Staging.clear(context, jobId)
                 return@withContext Result.failure()
             }
