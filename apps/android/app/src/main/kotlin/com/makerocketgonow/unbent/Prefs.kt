@@ -33,6 +33,9 @@ class Prefs(context: Context) {
      * The cookie rather than a bare token: see [SessionCookie]. Name and value are stored
      * separately because the name is part of what was learned from the server, not
      * something to guess again when the cookie is put back into a WebView.
+     *
+     * Written only through [keepSession] and [clearSession], so no sign-in can store a
+     * cookie without passing the age block.
      */
     var session: SessionCookie?
         get() {
@@ -40,7 +43,7 @@ class Prefs(context: Context) {
             val value = prefs.getString(sessionKey("value", instance), null) ?: return null
             return SessionCookie(name, value)
         }
-        set(value) = prefs.edit {
+        private set(value) = prefs.edit {
             // Whoever [account] named, a session set or cleared may be someone else's.
             remove(sessionKey("account", instance))
             if (value == null) {
@@ -92,6 +95,22 @@ class Prefs(context: Context) {
     var ageBlocked: Boolean
         get() = prefs.getBoolean(KEY_AGE_BLOCKED, false)
         set(value) = prefs.edit { putBoolean(KEY_AGE_BLOCKED, value) }
+
+    /**
+     * Stores the session a sign-in just brought, unless an age block has been recorded,
+     * and says whether it did.
+     *
+     * Play's answer can land while a Google sheet or a code check is still in flight. The
+     * block then signs the phone out and puts `AgeBlockedActivity` up; writing the cookie
+     * afterwards would leave the account reachable from the share sheet behind that screen.
+     * The iOS app refuses the same way in `RootViewController`'s sign-in callback. Here
+     * rather than beside the gate so the rule sits on the one way in to [session].
+     */
+    fun keepSession(session: SessionCookie): Boolean {
+        if (ageBlocked) return false
+        this.session = session
+        return true
+    }
 
     fun clearSession() {
         session = null

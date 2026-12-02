@@ -16,6 +16,7 @@ import com.google.android.play.agesignals.model.AgeSignalsStatus
 import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import com.makerocketgonow.unbent.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -130,7 +131,9 @@ class AgeGate(private val manager: AgeSignalsManager) {
 /**
  * Keeps someone Play has said is under [MINIMUM_AGE] out of the app, from the activities a
  * person can open it by: the launcher's [MainActivity] and the deep-linked
- * [SignInActivity]. The share sheet needs a session, which a block clears.
+ * [SignInActivity]. The share sheet needs a session, which a block clears; it also
+ * stops on a recorded block itself, so a share cannot wait for a sign-in the app will
+ * not allow, and asks Play again after a sign-in it opened (`ShareActivity.onResume`).
  *
  * Two halves, because [MainActivity] needs them apart. [stopIfAgeBlocked] is synchronous and
  * comes first in `onCreate`, before anything else is decided. [checkAgeInBackground] asks
@@ -160,26 +163,41 @@ fun ComponentActivity.stopIfAgeBlocked(): Boolean {
     return true
 }
 
-/** Asks Play, and blocks on a [AgeVerdict.Minor]. `gate` is a parameter so tests can hand in a fake. */
-fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forApp(this) }) {
+/**
+ * Asks Play, and blocks on a [AgeVerdict.Minor]. `gate` is a parameter so tests can hand in a
+ * fake. Returns the check, for a caller that must not act before it has answered.
+ */
+fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forApp(this) }): Job =
     lifecycleScope.launch {
         if (gate().check(this@checkAgeInBackground) == AgeVerdict.Minor) blockForAge()
     }
-}
 
 /**
  * Records the block, signs out, and replaces everything on the back stack with the blocked
  * screen. The session goes so the share sheet, and a capture waiting in WorkManager, cannot
  * keep sending as the account behind the block.
+ *
+ * The activity being already on its way out is not a reason to skip this. Sign-in calls
+ * `finish()` the moment it has a cookie (`finishSignIn`); a Minor answer that lands in
+ * the same beat used to return here and leave that cookie in place. The blocked screen
+ * is started with `CLEAR_TASK` either way, so it still replaces whatever sign-in just
+ * opened. `finish()` itself is skipped only when it has already been called, which is
+ * a no-op that would otherwise look like a second close.
+ *
+ * That covers only an answer that lands between `finish()` and the activity being
+ * destroyed. The check runs on `lifecycleScope`, so one still out at destroy is cancelled
+ * and records nothing. It is not kept alive past the activity on purpose: Play draws its
+ * prompt over the activity it was handed, and holding a destroyed one would be worse.
+ * Whoever opened sign-in asks again instead: `MainActivity` after a launcher sign-in,
+ * `ShareActivity` after a share's.
  */
 private fun Activity.blockForAge() {
-    if (isFinishing) return
     val prefs = Prefs(this)
     prefs.ageBlocked = true
     prefs.clearSession()
     WebSession.clear()
     startActivity(AgeBlockedActivity.intent(this))
-    finish()
+    if (!isFinishing) finish()
 }
 
 /**
