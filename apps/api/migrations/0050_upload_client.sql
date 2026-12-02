@@ -8,8 +8,8 @@
 -- the assistant's, and closing every link on a grant save does not see a note
 -- move. The token still names the note; this names who asked.
 --
--- Not a foreign key. The PUT re-checks the consent row, a dangling client id is a
--- spent link, and ALTER TABLE cannot add a REFERENCES clause the way CREATE can.
+-- Not a foreign key. The PUT re-checks the consent row, so a dangling client id is
+-- already a refused link, and a cascade from the client would add nothing to that.
 -- Nullable so existing unused rows still load; those cannot be asked and are
 -- refused rather than trusted.
 ALTER TABLE attachment_uploads ADD COLUMN client_id TEXT;
