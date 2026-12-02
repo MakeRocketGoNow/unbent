@@ -232,7 +232,7 @@ final class RootViewController: UIViewController {
         AppCaptures.queue?.forget(origin: instance)
         sessions.clear(for: instance)
         if presentedViewController != nil { dismiss(animated: false) }
-        clearCookies {}
+        clearCookies()
         start()
     }
 
@@ -477,7 +477,7 @@ final class RootViewController: UIViewController {
         }
     }
 
-    private func clearCookies(then done: @escaping () -> Void) {
+    private func clearCookies(then done: @escaping () -> Void = {}) {
         WKWebsiteDataStore.default().removeData(
             ofTypes: [WKWebsiteDataTypeCookies],
             modifiedSince: .distantPast,
