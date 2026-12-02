@@ -13,6 +13,7 @@ import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import com.google.android.play.agesignals.testing.FakeAgeSignalsManager
 import com.makerocketgonow.unbent.api.SessionCookie
 import com.makerocketgonow.unbent.share.ShareActivity
+import com.makerocketgonow.unbent.share.Staging
 import com.makerocketgonow.unbent.ui.AgeBlockedActivity
 import com.makerocketgonow.unbent.ui.AgeGate
 import com.makerocketgonow.unbent.ui.AgeVerdict
@@ -228,6 +229,34 @@ class AgeGateTest {
         assertNull(prefs.session)
         assertTrue(share.isFinishing)
         assertEquals(AgeBlockedActivity::class.java.name, shadowOf(share).nextStartedActivity?.component?.className)
+    }
+
+    @Test
+    fun `a share the age gate closes leaves no copied files behind`() {
+        // Only Save hands the copy to the upload worker, which clears it; the gate's
+        // exits used to finish the sheet and leave it on the phone for good.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        val share = controller.get()
+        settle { Staging.jobDirs(share).isNotEmpty() }
+        controller.pause()
+        assertTrue(Prefs(share).keepSession(SessionCookie("session", "token")))
+        controller.resume()
+        idle()
+        assertTrue(share.isFinishing)
+        controller.destroy()
+        settle { Staging.jobDirs(share).isEmpty() }
+        assertEquals(emptyList<java.io.File>(), Staging.jobDirs(share))
+    }
+
+    /** Lets the staging and clearing threads run until [done], for at most a second. */
+    private fun settle(done: () -> Boolean) {
+        repeat(100) {
+            if (done()) return
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     @Test

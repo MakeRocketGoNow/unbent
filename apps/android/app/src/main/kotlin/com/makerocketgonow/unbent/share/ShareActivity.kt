@@ -57,6 +57,12 @@ class ShareActivity : ComponentActivity() {
     private var recheck: Job? = null
     private var waitingToSave = false
 
+    /** Handed to the upload worker, which clears the copied files once it is done with them. */
+    private var enqueued = false
+
+    /** Closed without saving; the staging thread reads it, in case it finishes after. */
+    @Volatile private var discarded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -95,6 +101,9 @@ class ShareActivity : ComponentActivity() {
         val appContext = applicationContext
         thread {
             val files = Staging.stageAll(appContext, uris, jobId)
+            // Closed while copying: [onDestroy]'s clear may have run before the files were
+            // written, so the copy that finished after it goes here.
+            if (discarded) Staging.clear(appContext, jobId)
             val derived = Staging.deriveTitle(subject, files, text, sourceApp)
             runOnUiThread {
                 staged = files
@@ -211,15 +220,31 @@ class ShareActivity : ComponentActivity() {
         // one that can turn into "Saved" and be tapped.
         Toast.makeText(this, R.string.saving, Toast.LENGTH_SHORT).show()
         CaptureNotifications.saving(this, jobId, title)
+        enqueued = true
         finish()
     }
 
-    /** Dismissed without saving: the copied files are not wanted, so they go. */
-    private fun cancel() {
+    /** Dismissed without saving; [onDestroy] takes the copied files away. */
+    private fun cancel() = finish()
+
+    /**
+     * A sheet that closes for good without handing its files to the upload worker leaves
+     * them to nobody, so they go here. Every way out but Save lands here: Cancel, and the
+     * age gate's three exits (a block recorded elsewhere seen in `onResume` or at Save,
+     * and a Minor answer to the re-check after sign-in, which `blockForAge` finishes).
+     * Each of those once called `finish` on its own and the gate's left the copy behind;
+     * nothing else would delete it, since the sweep of abandoned copies runs when a share
+     * is staged and a blocked phone's shares stop before that. A rebuild goes the same
+     * way: the new sheet stages again under a job id of its own, so this one's copy is
+     * no one's either.
+     */
+    override fun onDestroy() {
+        super.onDestroy()
+        if (enqueued) return
+        discarded = true
         val appContext = applicationContext
         val id = jobId
         thread { Staging.clear(appContext, id) }
-        finish()
     }
 
     companion object {
