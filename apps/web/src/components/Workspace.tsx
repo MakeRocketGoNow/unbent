@@ -58,7 +58,7 @@ import {
 import { Editor } from './Editor.js';
 import { indexUploadedFile } from '../index-files.js';
 import { Preview } from './Preview.js';
-import { usePdfAttachments } from '../usePdfAttachments.js';
+import { useAttachmentFilenames, usePdfAttachments } from '../usePdfAttachments.js';
 import { EditorToolbar, type NoteView } from './EditorToolbar.js';
 import { Attachments } from './Attachments.js';
 import { ResizeHandle } from './ResizeHandle.js';
@@ -307,6 +307,8 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
 
   // Which files are PDFs regardless of what they are named; both panes render from it.
   const pdfFilenames = usePdfAttachments(noteId);
+  // Every file's name, so a picture asked for before its upload landed is drawn once it has.
+  const attachmentFilenames = useAttachmentFilenames(noteId);
 
   /**
    * Whether this note was reached with the sidebar's arrow keys.
@@ -2132,6 +2134,7 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
             // So rich mode draws a viewer for an imported PDF whose name lacks the
             // extension, the same as the preview pane does.
             pdfFilenames={pdfFilenames}
+            attachmentFilenames={attachmentFilenames}
             onChange={(body) => setDraft((d) => ({ ...d, body }))}
             // No uploader on a read-only note: its autosave is off, so a dropped file
             // would be stored with a link that is never saved: a blob nobody can see.

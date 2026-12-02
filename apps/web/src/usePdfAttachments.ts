@@ -32,3 +32,16 @@ export function usePdfAttachments(noteId: string): ReadonlySet<string> {
     [files],
   );
 }
+
+/**
+ * The names of every file a note has, from the same list `usePdfAttachments` reads.
+ *
+ * For the rich editor, which draws a picture again once its file is in this list: a note
+ * made from a dropped file links the file before the upload lands, so the picture can be
+ * asked for, and fail, before the file exists. Empty until the list arrives.
+ */
+export function useAttachmentFilenames(noteId: string): ReadonlySet<string> {
+  const { data: files } = useQuery(attachmentsQuery(noteId));
+
+  return useMemo(() => new Set((files ?? []).map((f) => f.filename)), [files]);
+}
