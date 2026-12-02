@@ -1999,12 +1999,14 @@ describe('a connection given only some notebooks', () => {
       contentType: 'text/plain',
       link: true,
     });
-    const url = String(link.uploadUrl ?? link.url ?? '');
+    const url = String(link.uploadUrl);
     expect(url).toContain('/api/uploads/');
     await parsed(trusted, 'update_note', { noteId: sharedNoteId, notebook: vault });
     expect((await parsed(trusted, 'get_note', { noteId: sharedNoteId })).notebook).toBe(vault);
     const put = await fetch(url.replace(ORIGIN, BASE), { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'too late' });
-    expect(put.ok).toBe(false);
+    // Refused by the store under this connection's notebooks, not by any earlier check.
+    expect(put.status).toBe(404);
+    expect(((await put.json()) as { error: string }).error).toContain('no longer there');
     const moved = await parsed(trusted, 'get_note', { noteId: sharedNoteId });
     expect(moved.attachments ?? []).toEqual([]);
     expect(moved.body).toBe('harbour lights');
@@ -2016,7 +2018,9 @@ describe('a connection given only some notebooks', () => {
       contentType: 'text/plain',
       link: false,
     });
-    const ok = await fetch(String(again.uploadUrl ?? again.url ?? '').replace(ORIGIN, BASE), {
+    const againUrl = String(again.uploadUrl);
+    expect(againUrl).toContain('/api/uploads/');
+    const ok = await fetch(againUrl.replace(ORIGIN, BASE), {
       method: 'PUT',
       headers: { 'Content-Type': 'text/plain' },
       body: 'still allowed',
