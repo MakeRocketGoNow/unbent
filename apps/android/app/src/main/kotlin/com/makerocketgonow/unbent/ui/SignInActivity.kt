@@ -395,7 +395,7 @@ class SignInActivity : ComponentActivity() {
     }
 
     private fun finishSignIn(session: SessionCookie) {
-        if (!prefs.keepSignIn(session)) {
+        if (!prefs.keepSession(session)) {
             // Play said Minor while this sign-in was in flight. The cookie is not kept,
             // or the account would stay reachable from the share sheet behind the blocked
             // screen. `blockForAge` has already put that screen up, or will once the

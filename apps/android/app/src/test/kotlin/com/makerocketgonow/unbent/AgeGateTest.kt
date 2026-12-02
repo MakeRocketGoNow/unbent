@@ -17,7 +17,6 @@ import com.makerocketgonow.unbent.ui.AgeBlockedActivity
 import com.makerocketgonow.unbent.ui.AgeGate
 import com.makerocketgonow.unbent.ui.AgeVerdict
 import com.makerocketgonow.unbent.ui.enforceAgeGate
-import com.makerocketgonow.unbent.ui.keepSignIn
 import com.makerocketgonow.unbent.ui.verdictOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +125,7 @@ class AgeGateTest {
     private fun idle() = repeat(10) { shadowOf(Looper.getMainLooper()).idle() }
 
     private fun signedIn(activity: ComponentActivity) {
-        Prefs(activity).session = SessionCookie("session", "token")
+        Prefs(activity).keepSession(SessionCookie("session", "token"))
     }
 
     @Test
@@ -187,7 +186,7 @@ class AgeGateTest {
         val prefs = Prefs(activity)
         assertTrue(prefs.ageBlocked)
         assertNull(prefs.session)
-        assertFalse(prefs.keepSignIn(SessionCookie("session", "token")))
+        assertFalse(prefs.keepSession(SessionCookie("session", "token")))
         assertNull(prefs.session)
     }
 
@@ -195,7 +194,7 @@ class AgeGateTest {
     fun `a sign-in is kept when the phone is not blocked`() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val prefs = Prefs(activity)
-        assertTrue(prefs.keepSignIn(SessionCookie("session", "token")))
+        assertTrue(prefs.keepSession(SessionCookie("session", "token")))
         assertNotNull(prefs.session)
     }
 

@@ -15,7 +15,6 @@ import com.google.android.play.agesignals.ApplicableAgeFeaturesRequest
 import com.google.android.play.agesignals.model.AgeSignalsStatus
 import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import com.makerocketgonow.unbent.Prefs
-import com.makerocketgonow.unbent.api.SessionCookie
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -189,20 +188,6 @@ private fun Activity.blockForAge() {
     WebSession.clear()
     startActivity(AgeBlockedActivity.intent(this))
     if (!isFinishing) finish()
-}
-
-/**
- * Stores a session a sign-in just brought, unless a block has already been recorded.
- *
- * Play's answer can land while a Google sheet or a code check is still in flight. The
- * block then signs the phone out and puts [AgeBlockedActivity] up; writing the cookie
- * afterwards would leave the account reachable from the share sheet behind that screen.
- * The iOS app refuses the same way in `RootViewController`'s sign-in callback.
- */
-fun Prefs.keepSignIn(session: SessionCookie): Boolean {
-    if (ageBlocked) return false
-    this.session = session
-    return true
 }
 
 /**
