@@ -15,15 +15,54 @@ Everything the Play Console store listing asks for, and how it was made.
 
 ## Release notes
 
-`whatsnew/whatsnew-en-US` is what testers see under "What's new". CI passes the directory to
-the publish step, so editing that file *is* how the note changes: nothing is entered in Play
-Console by hand, and a release whose notes were not updated ships the previous ones.
+`whatsnew/whatsnew-en-US` is what shows under "What's new", for testers and, once the build is
+promoted, on the public listing. CI passes the directory to the publish step, so editing that
+file *is* how the note changes: nothing is typed into Play Console by hand, and a release
+whose notes were not updated ships the previous ones.
+
+The note covers everything since the last **production** release, because that is what
+someone updating from the store gets. Each testing build between two production releases
+adds to it; a production release bumps `versionName`, and the note starts over in the same
+commit. Leave out what the site already delivered to everyone: the app is the site in a
+WebView, so a web change reaches phones on deploy, not on update.
 
 Write it for someone holding a phone: what is different for them, in their words. The commit
 subjects are addressed to whoever changes the code next and make poor release notes.
 
 One file per locale, named `whatsnew-<BCP 47>`: `whatsnew-de-DE` beside the existing one is
-all German takes. Play's limit is 500 characters each.
+all German takes. Play's limit is 500 characters each, and CI does not check it: count with
+`wc -m`.
+
+## Releasing to production
+
+CI never touches production. Every push to `main` that changes `apps/android` builds a signed
+bundle and releases it to the closed testing track (`alpha`, `status: completed` in
+`.github/workflows/android.yml`), so testers get each build once Play's review passes. A
+production release is a testing build someone promotes by hand. The steps:
+
+1. **Bump `versionName`** in `app/build.gradle.kts`. A minor version (0.2 to 0.3) for anything
+   someone would notice, a patch (0.3.0 to 0.3.1) for fixes alone. The version code is not
+   yours to touch: CI sets it to the run number.
+2. **Rewrite the release note** in the same pull request, from the last production release
+   (see above). The public listing's About this app panel names the version that is out, and
+   Play Console's Production page names its version code.
+3. **Merge.** CI releases it to closed testing as "`<run number>` (`<versionName>`)", with
+   the note. Wait for Play's review, update from the testing track on a phone, and use it.
+4. **Promote it.** In Play Console, open the closed testing track's releases and choose
+   Promote release, then Production, on that build. A promotion carries the note across.
+   Search the console for "closed testing" rather than following a menu path: they move.
+   Check the version and note, choose a rollout percentage, save, and send the change for
+   review.
+5. **Check the listing** once Play's review passes (hours, sometimes days): the store page's
+   About this app shows the new version.
+
+Promoting is the way, rather than Production, Create new release, Add from library: a release
+made from the library starts with no notes, and the note has to be pasted in from
+`whatsnew/` by hand.
+
+There is no workflow that releases to production, on purpose: the one person-made step is
+the one that decides what the public gets, and making it a button in GitHub would only move
+where it is pressed.
 
 Upload `screenshots-9x16/`. Play's phone screenshot field asks for 16:9 or 9:16 (as of
 November 2026), and a Pixel 9's 1080×2424 is neither, so that set is the same shots scaled
