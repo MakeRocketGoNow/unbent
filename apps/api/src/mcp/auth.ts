@@ -190,8 +190,10 @@ export function userIdFrom(claims: AccessTokenClaims): string {
 }
 
 /**
- * The OAuth client a verified token was issued to: which assistant is calling. Only the
- * feedback tool reads it, to say which assistant a report came from. A token without one
+ * The OAuth client a verified token was issued to: which assistant is calling. The
+ * feedback tool reads it, to say which assistant a report came from, and each upload link
+ * an assistant mints stores it, so the PUT can ask about that connection's grant again
+ * (`uploadAccess`). Never empty, which `UploadGrantsRepo` relies on. A token without one
  * never gets this far (`grantFor` refuses it), so the throw is the same loud
  * failure as `userIdFrom`'s rather than a case to handle.
  */
