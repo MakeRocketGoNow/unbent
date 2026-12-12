@@ -327,6 +327,13 @@ final class RootViewController: UIViewController {
             lastNotebook: prefs.lastNotebook,
             onSave: { [weak self] title, notebook, tags in
                 guard let self, let intake = model.intake else { return }
+                // The sheet can sit open while `checkAge` answers. A Save after a Minor
+                // verdict would queue the file for a sign-in the app will not allow.
+                if self.prefs.ageBlocked {
+                    store?.clear(jobId)
+                    self.dismiss(animated: true)
+                    return
+                }
                 if session != nil, !model.signedOut { self.prefs.lastNotebook = notebook }
                 AppCaptures.queue?.submit(CaptureJob(
                     id: jobId, origin: origin, intake: intake, title: title, notebook: notebook, tags: tags

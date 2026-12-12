@@ -56,6 +56,10 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
     private let appGroup: String?
     private let sessions: SessionStoring
     private let notifier: CaptureNotifying
+    /// Whether this phone has been blocked for age. Read on `work` at the moment a
+    /// request would go out, not once at init: the flag is written on the main thread
+    /// while this queue is sending.
+    private let ageBlocked: @Sendable () -> Bool
     private let onSignedOut: @Sendable (String) -> Void
     private let whoAmI: @Sendable (_ origin: String, _ bearer: String) async -> String?
     /// The account each instance's session belongs to, as last answered, with the
@@ -96,6 +100,10 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
     /// - Parameters:
     ///   - home: the session new requests go into: `appSession` or `shareSession`.
     ///   - appGroup: where the system keeps what it is uploading for the extension.
+    ///   - ageBlocked: the phone has been blocked for age. A request must not go out
+    ///     then, even if the Keychain still holds a session for a moment: `forget`
+    ///     joins the extension's session, which can deliver a completed create and
+    ///     would otherwise send its files as the account behind the block.
     ///   - onSignedOut: an instance's session was refused and has been forgotten.
     ///   - whoAmI: the id of the account a session belongs to, asked of its instance
     ///     (`/api/me`), or nil when it could not be asked. What a kept capture is held
@@ -107,6 +115,7 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
         appGroup: String?,
         sessions: SessionStoring,
         notifier: CaptureNotifying,
+        ageBlocked: @escaping @Sendable () -> Bool = { false },
         onSignedOut: @escaping @Sendable (String) -> Void = { _ in },
         whoAmI: @escaping @Sendable (_ origin: String, _ bearer: String) async -> String? = { origin, bearer in
             (try? await UnbentApi(origin: origin, bearer: bearer).me())?.id
@@ -118,6 +127,7 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
         self.appGroup = appGroup
         self.sessions = sessions
         self.notifier = notifier
+        self.ageBlocked = ageBlocked
         self.onSignedOut = onSignedOut
         self.whoAmI = whoAmI
     }
@@ -143,8 +153,12 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
                 return done()
             }
             // Only when there is a session to send it with: signed out, nothing is being
-            // saved yet, and the sheet has said what happens instead.
-            if self.sessions.session(for: job.origin) != nil { self.notifier.saving(job) }
+            // saved yet, and the sheet has said what happens instead. A block recorded
+            // while the sheet was up is the same: the app will not allow a sign-in, and
+            // sending would be acting as the account the gate just closed.
+            if !self.ageBlocked(), self.sessions.session(for: job.origin) != nil {
+                self.notifier.saving(job)
+            }
             self.send(.create, of: job)
             // A round trip to the system's uploader, behind the request just handed over.
             self.session(self.home).getAllTasks { _ in done() }
@@ -206,7 +220,7 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
                     let plan = CaptureJob.resends(
                         jobs,
                         live: live,
-                        signedIn: { self.sessions.session(for: $0) != nil },
+                        signedIn: { !self.ageBlocked() && self.sessions.session(for: $0) != nil },
                         current: current,
                         refused: refused,
                         roomFor: roomFor
@@ -293,16 +307,24 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
         return true
     }
 
-    /// Recalls every request the system holds for captures on `origin`, at a sign-out.
+    /// Recalls every request the system holds for captures on `origin`, at a sign-out
+    /// or an age block.
     ///
     /// A kept capture's resend can be held for hours with its session already written on
     /// it (`earliestBeginDate`). Left, it uploaded a whole file long after the person
     /// had signed out, to be answered 401, which posted "Sign in to Unbent to finish
-    /// saving" at an hour nobody was sharing anything. The captures themselves stay,
-    /// and `resumeAll` sends what they still need after the next sign-in.
+    /// saving" at an hour nobody was sharing anything. The same hole, after a Minor
+    /// verdict: the Share Extension has already handed the create request to the system,
+    /// in a session this process has never created, and `cancelRequests` over
+    /// `urlSessions` alone never saw it. Joining that session first is how
+    /// `handleEvents` collects the result; doing it here is what lets us cancel instead.
+    /// The captures themselves stay, and `resumeAll` sends what they still need after
+    /// the next sign-in, which an age block will not allow.
     public func forget(origin: String) {
         work.async {
-            for job in self.jobsOnDisk() where job.origin == origin { self.cancelRequests(of: job) }
+            let jobs = self.jobsOnDisk().filter { $0.origin == origin }
+            for identifier in CaptureJob.shareSessionsToRecall(jobs) { _ = self.session(identifier) }
+            for job in jobs { self.cancelRequests(of: job) }
         }
     }
 
@@ -343,7 +365,13 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
     /// It posts no notification, and has to stay that way: this is also how a request is
     /// sent again after the server asked for time, and "Saving…" posted from here
     /// replaced "Waiting for Unbent to come back" the moment it went up.
+    ///
+    /// An age block is checked here, not only in `forget`, because joining the
+    /// extension's session to cancel it delivers a create that already finished, and
+    /// `apply` would otherwise send the files with a session that has not been cleared
+    /// yet. Android's worker refuses the same way at the top of a run.
     private func send(_ step: CaptureStep, of job: CaptureJob, after delay: TimeInterval = 0) {
+        guard !ageBlocked() else { return }
         guard let bearer = sessions.session(for: job.origin)?.bearer else { return }
         let directory = store.directory(job.id)
         do {

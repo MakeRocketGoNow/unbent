@@ -80,6 +80,13 @@ final class ShareViewController: UIViewController {
 
     private func save(title: String, notebook: String?, tags: [String], signedIn: Bool) {
         guard !submitted, let store, let intake = model.intake else { return }
+        // The sheet can sit open while the app records a block (`checkAge` runs beside
+        // the notes). `viewDidLoad` already passed; sending now would mint a note as
+        // the account the gate just closed. Cancel is the one way out, as on open.
+        if prefs.ageBlocked {
+            model.problem = CaptureModel.ageBlocked
+            return
+        }
         submitted = true
         // Signed out there was no list to choose from, and "Inbox" then is not a choice
         // to remember over the last real one.
@@ -91,7 +98,8 @@ final class ShareViewController: UIViewController {
             role: .shareExtension,
             appGroup: BuildInfo.appGroup,
             sessions: sessions,
-            notifier: CaptureNotifications()
+            notifier: CaptureNotifications(),
+            ageBlocked: { [prefs] in prefs.ageBlocked }
         )
         self.queue = queue
         let job = CaptureJob(id: jobId, origin: origin, intake: intake, title: title, notebook: notebook, tags: tags)

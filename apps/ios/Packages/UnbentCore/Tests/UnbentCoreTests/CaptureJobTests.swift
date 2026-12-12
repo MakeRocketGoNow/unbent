@@ -551,6 +551,7 @@ final class CaptureJobTests: XCTestCase {
         // The app has come forward: both.
         XCTAssertEqual(["fresh", "kept"], resends([fresh, kept], refused: true, now: then).map(\.job))
         // Nothing the system is already carrying, and nothing with nobody signed in.
+        // An age block is told the same way: resumeAll passes signedIn false for it.
         XCTAssertEqual(["kept"], resends([fresh, kept], live: ["fresh|create"], refused: true, now: then).map(\.job))
         XCTAssertEqual([], resends([fresh, kept], signedIn: false, refused: true, now: then))
     }
@@ -787,6 +788,17 @@ final class CaptureJobTests: XCTestCase {
         try job.save(to: directory)
 
         XCTAssertEqual(job, CaptureJob.load(from: directory))
+    }
+
+    /// `forget` joins these so it can cancel the extension's request. The app's own
+    /// session is already in `urlSessions`; a capture made in the app has no extra one.
+    func testASignOutMustJoinTheExtensionSessionNamedOnTheCapture() {
+        var shared = job()
+        shared.shareSession = "example.capture.share.job-1"
+        var local = job()
+        local.id = "job-2"
+        XCTAssertEqual(Set(["example.capture.share.job-1"]), CaptureJob.shareSessionsToRecall([shared, local]))
+        XCTAssertEqual(Set<String>(), CaptureJob.shareSessionsToRecall([local]))
     }
 
     func testIdsAreLowercaseUuidsWhichIsTheFormTheApiAccepts() {
