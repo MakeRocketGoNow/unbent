@@ -394,12 +394,20 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
    * How the list is drawn, the URL's `view`, seeded from the last one seen when the URL
    * has not said yet (`useNotesView`).
    *
-   * The table is honoured only where a table makes sense: inside one notebook (columns
-   * are its fields) and at desktop width (a phone has no room for columns). Everywhere
-   * else the list is drawn, the menu shows that, and the choice is kept: the table is
-   * back the moment there is a notebook to draw it for. The cards are honoured
-   * everywhere the list is, a phone's included: a card needs no notebook (its fields
-   * line is simply absent outside one) and a gallery of photos is good at phone width.
+   * The table is honoured only where a table makes sense: inside one notebook, since
+   * its columns are that notebook's fields. Everywhere else the list is drawn, the menu
+   * shows that, and the choice is kept: the table is back the moment there is a notebook
+   * to draw it for. The cards are honoured everywhere the list is: a card needs no
+   * notebook (its fields line is simply absent outside one).
+   *
+   * At every width, a phone's included. The table was kept off a phone at first, on
+   * the grounds that a phone has no room for columns, and the list's one line of fields
+   * stood in for it: every field's name and value run together and cut at the screen's
+   * edge. That line cannot be read down, which is the one thing a table is for, and
+   * sorting a notebook to compare its notes by a field is done on a phone as often as
+   * anywhere. A phone shows two or three columns at a time and the rest are a swipe
+   * away, with the name pinned so a row is never lost (`NoteTable`'s `phone`, and the
+   * stylesheet's phone rules for `.note-table`).
    *
    * A search leaves neither. Searching a table is looking for rows, and the columns are
    * why the table is open; searching the cards is looking for a picture. The matches
@@ -408,7 +416,7 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
    * every keystroke.
    */
   const view = useNotesView(viewParam);
-  const tableOffered = !isMobile && notebookId !== undefined;
+  const tableOffered = notebookId !== undefined;
   const shownView: NotesViewMode = view === 'table' && !tableOffered ? 'list' : view;
   const tableMode = shownView === 'table';
   const cardsMode = shownView === 'cards';
@@ -1495,20 +1503,15 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
               />
             ) : null
           }
-          /* At every width, since the cards are drawn at every width; the table is
-             offered everywhere and faded with the reason where it cannot be drawn. A
-             phone's reason first: it holds inside a notebook too. */
+          /* At every width; the table is offered everywhere and faded with the reason
+             where it cannot be drawn, which is outside a notebook. */
           view={
             <NotesViewMenu
               value={shownView}
               requested={view}
               onChange={chooseView}
               tableDisabledReason={
-                isMobile
-                  ? 'Needs a wider screen than a phone'
-                  : notebookId === undefined
-                    ? 'Choose a notebook to see its fields as columns'
-                    : undefined
+                notebookId === undefined ? 'Choose a notebook to see its fields as columns' : undefined
               }
             />
           }
@@ -1864,10 +1867,13 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
             onLoadMore={() => void list.fetchNextPage()}
             onSort={sortBy}
             onKeyDown={onListKeysWithSelection}
-            inPlace={layout.open !== undefined}
+            // Not on a phone, where the note has replaced the table and is a page.
+            inPlace={!isMobile && layout.open !== undefined}
             tableRef={tableRef}
             empty={searching ? searchEmpty : emptyMessage}
-            onEdit={onEditCell}
+            phone={isMobile}
+            // Read-only on a phone: see `phone` on `NoteTable`.
+            onEdit={isMobile ? undefined : onEditCell}
             totals={tableTotals}
             selection={{
               has: selection.has,

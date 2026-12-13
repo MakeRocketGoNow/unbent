@@ -770,8 +770,8 @@ button.link {
 }
 
 /*
-   The list drawn as a table (`NoteTable`, inside a notebook, at desktop width only) or as
-   cards (`NoteCard`, anywhere): the two wide views, `wide-view` on the grid.
+   The list drawn as a table (`NoteTable`, inside a notebook) or as cards (`NoteCard`,
+   anywhere): the two wide views, `wide-view` on the grid.
 
    Two shapes. With no note open the table is the whole grid (one track, the handle and
    the empty workspace gone) because a table of a notebook's fields is the thing to look
@@ -787,8 +787,8 @@ button.link {
    and in the list's 19rem column it is one card across.
 
    Inside the desktop query rather than beside the phone rules further down: these
-   selectors outrank the phone block's `.notes`, and a phone must never get a table. A
-   phone's cards are its list's whole screen, as the list is.
+   selectors outrank the phone block's `.notes`, and a phone has one column whatever is
+   drawn in it. A phone's table and its cards are its list's whole screen, as the list is.
 */
 @media (width > 860px) {
   .notes.table-view { --wide-width: var(--table-width, 40rem); }
@@ -1686,7 +1686,8 @@ button.link {
 }
 
 /* ---------------------------------------------------------------------------------
-   The list as a table: `NoteTable`, inside a notebook at desktop width.
+   The list as a table: `NoteTable`, inside a notebook. These are the rules at every
+   width; what a phone changes is at the end ("The table on a phone").
 
    Takes the list's place in the sidebar column with the same claim on the height and the
    same pull-out to the sidebar's edge, so the head, the chips and the Trash link sit
@@ -1970,6 +1971,136 @@ th[aria-sort] .note-th-sort { color: var(--fg); }
   max-width: 100%;
 }
 .note-table td > .note-field-check { vertical-align: middle; }
+
+/* ---------------------------------------------------------------------------------
+   The table on a phone.
+
+   The same table, scrolled sideways under a thumb: the heading row and the name stay
+   put and the fields pass beside them, two or three at a time. What changes is what a
+   screen a third of a desktop's width and a finger in place of a pointer ask for.
+   `NoteTable`'s `phone` is the other half: no column of checkboxes, no editing in a cell.
+   --------------------------------------------------------------------------------- */
+@media (width <= 860px) {
+  /* No pull and no ring gutter on the left: the sidebar has no inset here to pull out
+     of (see "The sidebar gives up its own inset here"), so the names start where the
+     list's titles and the chips above them do, and a gutter beside a pinned column is
+     a slit the scrolling fields show through. The link's ring is inside its cell.
+
+     A sideways swipe that reaches the table's end stops there. Chrome otherwise hands
+     the rest of the gesture to the page, where it is Back, and the last column is
+     exactly where a thumb overshoots. */
+  .note-table-wrap {
+    margin-left: 0;
+    padding-left: 0;
+    overscroll-behavior-x: contain;
+    /* What is brought into view (a heading focused, a row arrowed to) lands beside
+       the pinned name, not under it: the name's two fifths, below. */
+    scroll-padding-left: 42%;
+  }
+
+  /* A row is a touch target: 44px with one line in it. */
+  .note-table th,
+  .note-table td {
+    padding-block: 0.65rem;
+    /* No cell wider than most of the screen, or one long address is the whole table
+       and the name beside it the only other thing in view. */
+    max-width: 60cqi;
+  }
+
+  /*
+     The name takes two fifths of the screen and no more, on two lines.
+
+     Uncapped it took what its longest title asked for, up to the 22rem every cell is
+     allowed, which is a phone's whole width: a table of one column. Capped on one line,
+     most titles were an ellipsis after their second word, and the name is how a row is
+     told from the next. Two lines hold nearly every title and cost a row's height only
+     where a title is long. A width outright rather than a ceiling, so the column is
+     where it is whatever page of rows has loaded: sized to its content it moved as
+     longer titles arrived.
+
+     The rule down its right edge is the line a spreadsheet draws beside a frozen
+     column. A desktop's table rarely scrolls sideways and does without; here the
+     fields are always passing under this edge, and without it a value cut off by the
+     name read as part of it.
+  */
+  .note-table th:first-child,
+  .note-table td:first-child {
+    /* The two fifths are the cell, padding and rule included. */
+    box-sizing: border-box;
+    width: 42cqi;
+    min-width: 42cqi;
+    max-width: 42cqi;
+    border-right: 1px solid var(--border);
+  }
+  .note-row-link {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* The hint under the name rather than beside it: two fifths of a phone has no room
+     for both on a line. Each on one line of its own, cut as they are on a desktop. */
+  .note-row-link:has(.note-row-match) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
+    white-space: nowrap;
+  }
+
+  /* "No notes in …" spans the table and is read from its left end, at the screen's
+     width, on as many lines as it needs: the name's cap above would cut it at two
+     fifths of the way across. */
+  .note-table td.empty[colspan] {
+    position: static;
+    width: auto;
+    max-width: none;
+    border-right: 0;
+    white-space: normal;
+  }
+  .note-table td.note-table-more[colspan] { border-right: 0; }
+
+  /*
+     A heading is pressed with a thumb, so the whole heading cell is the button, not
+     its word: the cell gives its padding to the button inside it. A heading that does
+     not sort (the tags) keeps the padding, and its place in the row.
+  */
+  .note-table th:has(> .note-th-sort) { padding: 0; }
+  .note-th-sort {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.7rem;
+  }
+  .note-table th[data-align='end'] .note-th-sort { justify-content: flex-end; }
+  .note-table th[data-align='center'] .note-th-sort { justify-content: center; }
+  /* Inside the cell's edge, which now clips it. */
+  .note-th-sort:focus-visible { outline-offset: -2px; }
+
+  /*
+     Room for the floating button under the last row, as the list leaves it
+     (`.note-list`), and the totals kept clear of the button.
+
+     The totals are pinned to the floor of the screen, which is where the button is, so
+     while there are totals the button sits one row higher and never covers a sum. At
+     the end of the scroll the totals follow the last row, with the room under them:
+     more room by that same row, or the lifted button would be over them there instead.
+     The room was first a blank row inside the table, above the totals, which kept the
+     arithmetic simpler and left a short notebook's total stranded a gap below its rows.
+  */
+  .note-table-wrap { padding-bottom: 5rem; }
+  .note-table-wrap:has(tfoot) { padding-bottom: 7.75rem; }
+  .note-table tfoot td {
+    height: 2.75rem;
+    padding-block: 0;
+    /* A pinned cell is held inside the scroller's padding, so `bottom: 0` is the top
+       of the room above, not the floor: the row floated a button's height up the
+       screen with rows passing under it. Down by the room, it is on the floor. */
+    bottom: -7.75rem;
+  }
+  .sidebar:has(.note-table tfoot) > .fab {
+    bottom: calc(1rem + 2.75rem + env(safe-area-inset-bottom));
+  }
+}
 
 .workspace {
   /* A row with one column in it: the note's. The fields used to have a second; see

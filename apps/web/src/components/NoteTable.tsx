@@ -10,6 +10,7 @@ import { SortDirectionIcon } from './icons.js';
 import { loadMoreLabel } from './load-more.js';
 import { useAutoLoad } from './useAutoLoad.js';
 import type { TagColorOf } from './use-tag-colors.js';
+import { useNotePress } from './use-note-press.js';
 
 interface NoteTableProps {
   notes: NoteSummary[];
@@ -74,6 +75,17 @@ interface NoteTableProps {
    * `totalable` says it can; see `NotesLayout` for which rows a sum is over.
    */
   totals?: TableTotals | undefined;
+  /**
+   * The table is a phone's whole screen, and a note opened from it takes its place.
+   *
+   * Three things follow, and the stylesheet's phone rules are the rest. No column of
+   * checkboxes: it is a ninth of the width on every row, for something a resting finger
+   * already does (see "Selecting several" below). A row does not keep focus when its
+   * note opens, since the table is gone by then and the note should open ready to write
+   * in, as it does from the list (`NoteListItem`). And the caller passes no `onEdit`: a
+   * select under a thumb that is scrolling sideways is a value changed by accident.
+   */
+  phone?: boolean;
 }
 
 export interface TableTotals {
@@ -116,6 +128,10 @@ export interface TableSelection {
  * Gmail's table, and every spreadsheet's. A table is wide enough to spend a column on
  * it, where the sidebar's rows were not. The modifier clicks still work on a row, for
  * the hand that has learnt them in the list, and a checkbox takes Shift for a range.
+ * A finger selects as it does in the list, at every width: resting on a row picks it,
+ * and while anything is picked a tap toggles a row rather than opening it
+ * (`useNotePress`). On a phone that is the only way, since the column is not drawn there
+ * (see `phone`); the picked rows carry the wash and the bar down their left edge.
  */
 export function NoteTable({
   notes,
@@ -138,9 +154,12 @@ export function NoteTable({
   onEdit,
   selection,
   totals,
+  phone = false,
 }: NoteTableProps) {
   const footed = totals && notes.length > 0 && columns.some((c) => totalable(c) && totals.sums.has(c.id));
-  const span = columns.length + (selection ? 1 : 0);
+  /** The column of checkboxes is drawn; the selection itself may be there without it. */
+  const checks = selection !== undefined && !phone;
+  const span = columns.length + (checks ? 1 : 0);
   const autoLoad = useAutoLoad({
     enabled: hasNextPage && !isFetchingNextPage,
     loaded: notes.length,
@@ -154,14 +173,15 @@ export function NoteTable({
       onKeyDown={onKeyDown}
     >
       <table
-        className={selection ? 'note-table selectable' : 'note-table'}
+        // `selectable` is the column of checkboxes, which moves the pin (see the stylesheet).
+        className={checks ? 'note-table selectable' : 'note-table'}
         aria-label={ranked ? `Matches in ${notebook}` : `Notes in ${notebook}`}
         aria-rowcount={total ?? undefined}
         aria-multiselectable={selection ? true : undefined}
       >
         <thead>
           <tr>
-            {selection && (
+            {checks && (
               <th scope="col" className="note-table-check">
                 <input
                   type="checkbox"
@@ -213,45 +233,18 @@ export function NoteTable({
         </thead>
         <tbody>
           {notes.map((note) => (
-            <tr
+            <NoteRow
               key={note.id}
-              className={selection?.has(note.id) ? 'note-row selected' : 'note-row'}
-              aria-selected={selection ? selection.has(note.id) : undefined}
-              // Like a sidebar entry: a click here is browsing, and the editor stands
-              // down so the arrows keep working. Read by `useListKeys`' pointerdown.
-              data-keep-focus=""
-              onClick={(e) => {
-                if (!(e.target instanceof Element)) return;
-                // A control in a cell, or the name link itself, handles its own click.
-                if (e.target.closest('a, button, input, select, label')) return;
-                // The list's keys, on the row's whole width.
-                if (selection && (e.metaKey || e.ctrlKey || e.shiftKey)) {
-                  e.preventDefault();
-                  selection.onPick(note.id, { range: e.shiftKey });
-                  return;
-                }
-                const link = e.currentTarget.querySelector<HTMLAnchorElement>('.note-row-link');
-                link?.focus();
-                link?.click();
-              }}
-            >
-              {selection && (
-                <td className="note-table-check">
-                  <input
-                    type="checkbox"
-                    checked={selection.has(note.id)}
-                    aria-label={`Select ${note.title || 'Untitled'}`}
-                    onChange={() => undefined}
-                    onClick={(e) => selection.onPick(note.id, { range: e.shiftKey })}
-                  />
-                </td>
-              )}
-              {columns.map((col) => (
-                <td key={col.id} data-align={col.align}>
-                  {cell(col, note, onEdit, selection, hints?.get(note.id), tagColor, inPlace)}
-                </td>
-              ))}
-            </tr>
+              note={note}
+              columns={columns}
+              onEdit={onEdit}
+              selection={selection}
+              checks={checks}
+              hint={hints?.get(note.id)}
+              tagColor={tagColor}
+              inPlace={inPlace}
+              keepFocus={!phone}
+            />
           ))}
 
           {hasNextPage && (
@@ -289,7 +282,7 @@ export function NoteTable({
         {footed && (
           <tfoot>
             <tr>
-              {selection && <td className="note-table-check" />}
+              {checks && <td className="note-table-check" />}
               {columns.map((col) => (
                 <td key={col.id} data-align={col.align} className={col.kind === 'name' ? 'note-table-total-label' : undefined}>
                   {col.kind === 'name'
@@ -307,51 +300,122 @@ export function NoteTable({
   );
 }
 
+interface NoteRowProps {
+  note: NoteSummary;
+  columns: NoteColumn[];
+  onEdit: NoteTableProps['onEdit'];
+  selection: TableSelection | undefined;
+  /** The row starts with a checkbox; see `checks` in `NoteTable`. */
+  checks: boolean;
+  hint: string | undefined;
+  tagColor: TagColorOf | undefined;
+  inPlace: boolean;
+  /** The table is still on screen once the note is open; see `phone`. */
+  keepFocus: boolean;
+}
+
+/**
+ * One note's row.
+ *
+ * A component of its own so that each row can hold the press the list's rows hold
+ * (`useNotePress`): the modifier clicks, Space, and a finger's long press. The pointer
+ * half is on the row and the click half on the name's link. A finger rests wherever it
+ * lands, which in a table is more often a field's cell than the name, so the row is what
+ * times the press; and every way of opening a row ends in a click on its link (below),
+ * so the link is the one place that decides whether a click opens, picks or was the end
+ * of a long press.
+ */
+function NoteRow({ note, columns, onEdit, selection, checks, hint, tagColor, inPlace, keepFocus }: NoteRowProps) {
+  const picked = selection?.has(note.id) ?? false;
+  const { onClick, onKeyDown, ...pointer } = useNotePress(
+    selection && {
+      selected: picked,
+      active: selection.active,
+      onPick: (opts) => selection.onPick(note.id, opts),
+    },
+  );
+  return (
+    <tr
+      className={picked ? 'note-row selected' : 'note-row'}
+      aria-selected={selection ? picked : undefined}
+      // Like a sidebar entry: a click here is browsing, and the editor stands
+      // down so the arrows keep working. Read by `useListKeys`' pointerdown.
+      {...(keepFocus ? { 'data-keep-focus': '' } : {})}
+      {...pointer}
+      onClick={(e) => {
+        if (!(e.target instanceof Element)) return;
+        // A control in a cell, or the name link itself, handles its own click.
+        if (e.target.closest('a, button, input, select, label')) return;
+        // The list's keys, on the row's whole width.
+        if (selection && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+          e.preventDefault();
+          selection.onPick(note.id, { range: e.shiftKey });
+          return;
+        }
+        const link = e.currentTarget.querySelector<HTMLAnchorElement>('.note-row-link');
+        // Not focused where the table is about to be replaced by the note: the focus
+        // would be on a link nobody can see, and its ring is the first thing drawn on
+        // the way back.
+        if (keepFocus) link?.focus();
+        link?.click();
+      }}
+    >
+      {checks && selection && (
+        <td className="note-table-check">
+          <input
+            type="checkbox"
+            checked={picked}
+            aria-label={`Select ${note.title || 'Untitled'}`}
+            onChange={() => undefined}
+            onClick={(e) => selection.onPick(note.id, { range: e.shiftKey })}
+          />
+        </td>
+      )}
+      {columns.map((col) => (
+        <td key={col.id} data-align={col.align}>
+          {col.kind === 'name' ? (
+            <Link
+              to="/notes/$noteId"
+              params={{ noteId: note.id }}
+              // The filters ride along, as they do from a sidebar entry.
+              search={(prev) => prev}
+              replace={inPlace}
+              className="note-row-link"
+              activeProps={{ className: 'note-row-link active' }}
+              // The modifier clicks pick, as they do on a sidebar entry (see `NoteListItem`
+              // for why they are taken from the link). Space picks too.
+              onClick={onClick}
+              onKeyDown={onKeyDown}
+            >
+              {hint ? (
+                <>
+                  <span className="note-row-title">{note.title || 'Untitled'}</span>
+                  <span className="note-row-match">{hint}</span>
+                </>
+              ) : (
+                note.title || 'Untitled'
+              )}
+            </Link>
+          ) : (
+            cell(col, note, onEdit, tagColor)
+          )}
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+/** What a cell shows, for every column but the name, which is the row's link (`NoteRow`). */
 function cell(
   col: NoteColumn,
   note: NoteSummary,
   onEdit: NoteTableProps['onEdit'],
-  selection: TableSelection | undefined,
-  hint: string | undefined,
   tagColor: TagColorOf | undefined,
-  inPlace: boolean,
 ): ReactNode {
   switch (col.kind) {
     case 'name':
-      return (
-        <Link
-          to="/notes/$noteId"
-          params={{ noteId: note.id }}
-          // The filters ride along, as they do from a sidebar entry.
-          search={(prev) => prev}
-          replace={inPlace}
-          className="note-row-link"
-          activeProps={{ className: 'note-row-link active' }}
-          // The modifier clicks pick, as they do on a sidebar entry (see `NoteListItem`
-          // for why they are taken from the link). Space picks too.
-          onClick={(e) => {
-            if (selection && (e.metaKey || e.ctrlKey || e.shiftKey)) {
-              e.preventDefault();
-              selection.onPick(note.id, { range: e.shiftKey });
-            }
-          }}
-          onKeyDown={(e) => {
-            if (selection && e.key === ' ') {
-              e.preventDefault();
-              selection.onPick(note.id, { range: e.shiftKey });
-            }
-          }}
-        >
-          {hint ? (
-            <>
-              <span className="note-row-title">{note.title || 'Untitled'}</span>
-              <span className="note-row-match">{hint}</span>
-            </>
-          ) : (
-            note.title || 'Untitled'
-          )}
-        </Link>
-      );
+      // Drawn by the row, which holds the press its link takes part in.
+      return null;
     case 'field': {
       const def = col.def!;
       const held = note.fields?.find((f) => f.fieldId === def.id);
