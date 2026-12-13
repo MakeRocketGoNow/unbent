@@ -72,7 +72,7 @@ import { CLIP_OFFLINE_TIP, CLIP_RUNNING_TIP, ClipLinkForm, useClipLink } from '.
 import { NotesSort } from './NotesSort.js';
 import { NotesViewMenu } from './NotesViewMenu.js';
 import { NoteTable } from './NoteTable.js';
-import { noteColumns, totalable } from './note-columns.js';
+import { noteColumns, phoneColumns, totalable } from './note-columns.js';
 import { tableTotalsFor } from './table-totals.js';
 import { nextColumnSort, type SortTarget } from './sort-options.js';
 import { forgetSortField, hasRememberedSort, rememberSort, rememberedSort } from '../notebook-sort.js';
@@ -1854,7 +1854,8 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
         ) : tableMode ? (
           <NoteTable
             notes={matchRows ?? notes}
-            columns={columns}
+            // A phone leaves out the columns a filter has made the same on every row.
+            columns={isMobile ? phoneColumns(columns, fieldFilters) : columns}
             search={{ sort, order, sortField }}
             ranked={searching}
             hints={matchHints}

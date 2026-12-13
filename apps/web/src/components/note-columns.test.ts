@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { FieldDef } from '@unbent/shared';
-import { noteColumns, totalable } from './note-columns.js';
+import { noteColumns, phoneColumns, totalable } from './note-columns.js';
 
 const def = (id: string, name: string, type: FieldDef['type'], position: number): FieldDef => ({
   id,
@@ -34,6 +34,32 @@ describe('noteColumns', () => {
       def('t', 'Where', 'text', 2),
     ]);
     expect(cols.slice(1, 4).map((c) => c.align)).toEqual(['end', 'center', 'start']);
+  });
+});
+
+describe('phoneColumns', () => {
+  const cols = noteColumns([
+    def('type', 'Type', 'select', 0),
+    def('where', 'Where', 'multiselect', 1),
+    def('cost', 'Cost', 'number', 2),
+  ]);
+  const labels = (filters: string[]) => phoneColumns(cols, filters).map((c) => c.label);
+
+  it('leaves out a field the list is filtered to one value of', () => {
+    expect(labels(['type:eq:Movie'])).toEqual(['Name', 'Where', 'Cost', 'Tags', 'Updated', 'Created']);
+  });
+
+  it('keeps a field filtered any other way, since its values still differ', () => {
+    expect(labels(['type:ne:Movie', 'cost:gte:10', 'type:set'])).toEqual(cols.map((c) => c.label));
+  });
+
+  it('keeps a field that holds several values, which a match may have others of', () => {
+    expect(labels(['where:eq:Streaming'])).toEqual(cols.map((c) => c.label));
+  });
+
+  it('is the same columns when nothing is filtered, or a filter cannot be read', () => {
+    expect(phoneColumns(cols, [])).toBe(cols);
+    expect(labels(['nonsense'])).toEqual(cols.map((c) => c.label));
   });
 });
 

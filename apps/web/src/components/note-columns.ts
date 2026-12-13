@@ -1,4 +1,4 @@
-import { isYearField, type FieldDef } from '@unbent/shared';
+import { isYearField, parseFieldFilter, type FieldDef } from '@unbent/shared';
 import type { SortTarget } from './sort-options.js';
 
 /**
@@ -44,6 +44,31 @@ export function noteColumns(defs: readonly FieldDef[]): NoteColumn[] {
     { id: 'updated', kind: 'updated', label: 'Updated', sortTarget: { kind: 'note', sort: 'updated' }, align: 'start' },
     { id: 'created', kind: 'created', label: 'Created', sortTarget: { kind: 'note', sort: 'created' }, align: 'start' },
   ];
+}
+
+/**
+ * The columns a phone draws: all of them but the fields the list is filtered to one
+ * value of.
+ *
+ * A phone shows two or three columns at a time, and a notebook filtered to "Type is
+ * Movie" would spend one of them saying Movie on every row, under a chip that already
+ * says it. Those columns are left out, so the ones in view are the ones that differ.
+ * Only on a phone: a desktop has the room, and there a column that comes and goes with
+ * a filter moves every column after it under the pointer.
+ *
+ * `filters` are the URL's wire strings. Only "is" (`eq`) fixes a column, and not for a
+ * field that holds several values: a note matching "Where is Streaming" may hold others
+ * beside it, which is what the column is there to show.
+ */
+export function phoneColumns(columns: NoteColumn[], filters: readonly string[]): NoteColumn[] {
+  const fixed = new Set(
+    filters
+      .map((raw) => parseFieldFilter(raw))
+      .filter((f) => f?.op === 'eq')
+      .map((f) => f!.fieldId),
+  );
+  if (fixed.size === 0) return columns;
+  return columns.filter((c) => !(c.kind === 'field' && c.def?.type !== 'multiselect' && fixed.has(c.id)));
 }
 
 /**
