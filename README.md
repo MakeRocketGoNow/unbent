@@ -156,7 +156,7 @@ Everything else is in [docs/](docs/README.md): [setting up a checkout](docs/deve
 [the Android](docs/android.md) and [iOS](docs/ios.md) apps,
 [architecture and durability](docs/architecture.md), [backups and export](docs/backups.md),
 and [connecting an assistant](docs/assistants.md). [AGENTS.md](AGENTS.md) holds the standards the
-code is held to.
+code is held to, in short, and [docs/contributing](docs/contributing/) at length.
 
 ## License
 

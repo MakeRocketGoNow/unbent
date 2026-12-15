@@ -13,7 +13,6 @@
     "0011-field-style.ts": "15de60edd78aced3"
   },
   "em-dash": {
-    "AGENTS.md": 1,
     "apps/api/src/lib/autofill.test.ts": 1,
     "apps/api/src/lib/autofill.ts": 1,
     "apps/api/src/lib/llm.test.ts": 2,

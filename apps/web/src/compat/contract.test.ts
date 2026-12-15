@@ -277,7 +277,7 @@ function report(findings: Finding[], footer: string): string {
     ...(areas.length ? ['The question for each:', ...areas.map((area) => `  ${area}: ${AREAS[area]!.question}`), ''] : []),
     ...section('fits', 'Fits:'),
     footer,
-    'See "Builds side by side" in AGENTS.md.',
+    'See "Builds side by side" in docs/contributing/offline.md.',
     '',
   ].join('\n');
 }
