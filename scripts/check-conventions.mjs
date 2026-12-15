@@ -145,6 +145,26 @@ const RULES = [
       matches((path) => webSource(path) && !path.startsWith('apps/web/src/sw/'), /(?<![\w.$])fetch\(/g),
   },
   {
+    id: 'server-write-follows-offline',
+    why:
+      'A component that writes to the server directly (`api.deleteTag(…)` and the like, ' +
+      'the management calls that need a connection) reads `useOffline()` and fades or ' +
+      'disables the control without one, rather than letting the press fail. One hit ' +
+      'per file. Nine of nine trial implementations of a new settings action missed ' +
+      'this with the rule written in prose, because the page beside it did too.',
+    ratchet: true,
+    find: () => {
+      const found = [];
+      for (const path of tracked) {
+        if (!webSource(path) || !/^apps\/web\/src\/(components|routes)\//.test(path)) continue;
+        const text = code(path);
+        const write = /(?<![\w.$])api\.(?:delete|merge|rename|create|update|remove|empty|purge|set|add)[A-Za-z]*\(/.exec(text);
+        if (write && !/\buseOffline\b|\boffline\b/.test(text)) found.push({ path, line: lineOf(text, write.index) });
+      }
+      return found;
+    },
+  },
+  {
     id: 'navigator-online',
     why:
       '`navigator.onLine` is a hint that starts a check, never an answer: read ' +

@@ -40,5 +40,11 @@
   },
   "title-on-control": {
     "apps/web/src/components/OverflowMenu.tsx": 1
+  },
+  "server-write-follows-offline": {
+    "apps/web/src/components/NotebookEditor.tsx": 1,
+    "apps/web/src/components/OperatorAccount.tsx": 1,
+    "apps/web/src/components/Plan.tsx": 1,
+    "apps/web/src/components/Tags.tsx": 1
   }
 }
