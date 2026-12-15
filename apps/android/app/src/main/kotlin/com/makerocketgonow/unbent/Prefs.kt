@@ -97,6 +97,20 @@ class Prefs(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_AGE_BLOCKED, value) }
 
     /**
+     * A session was stored and Play has not yet answered for it.
+     *
+     * Sign-in writes the cookie and finishes at once, so its own age check dies with it.
+     * The share sheet asks again on that change, on its own `lifecycleScope`. Closing the
+     * sheet (Cancel, Back, the system killing it) cancels that ask too, and a later share
+     * made while already signed in does not ask Play at all. This flag is how that later
+     * share still knows the check never finished. Cleared once Play has answered, or when
+     * a Minor verdict records a block. For the phone, like [ageBlocked], not per instance.
+     */
+    var ageCheckPending: Boolean
+        get() = prefs.getBoolean(KEY_AGE_CHECK_PENDING, false)
+        set(value) = prefs.edit { putBoolean(KEY_AGE_CHECK_PENDING, value) }
+
+    /**
      * Stores the session a sign-in just brought, unless an age block has been recorded,
      * and says whether it did.
      *
@@ -122,6 +136,7 @@ class Prefs(context: Context) {
         private const val NAME = "unbent"
         private const val KEY_INSTANCE = "instance"
         private const val KEY_AGE_BLOCKED = "ageBlocked"
+        private const val KEY_AGE_CHECK_PENDING = "ageCheckPending"
 
         /**
          * Trims a typed address to a bare origin.

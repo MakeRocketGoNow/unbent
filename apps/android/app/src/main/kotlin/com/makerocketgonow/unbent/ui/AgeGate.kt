@@ -169,7 +169,11 @@ fun ComponentActivity.stopIfAgeBlocked(): Boolean {
  */
 fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forApp(this) }): Job =
     lifecycleScope.launch {
-        if (gate().check(this@checkAgeInBackground) == AgeVerdict.Minor) blockForAge()
+        val verdict = gate().check(this@checkAgeInBackground)
+        // Reached only when Play answered (or failed into Unknown). A check cancelled
+        // with the activity throws, and the pending flag stays so the next share asks.
+        Prefs(this@checkAgeInBackground).ageCheckPending = false
+        if (verdict == AgeVerdict.Minor) blockForAge()
     }
 
 /**
@@ -189,11 +193,13 @@ fun ComponentActivity.checkAgeInBackground(gate: () -> AgeGate = { AgeGate.forAp
  * and records nothing. It is not kept alive past the activity on purpose: Play draws its
  * prompt over the activity it was handed, and holding a destroyed one would be worse.
  * Whoever opened sign-in asks again instead: `MainActivity` after a launcher sign-in,
- * `ShareActivity` after a share's.
+ * `ShareActivity` after a share's. If that share sheet is already gone, the pending
+ * flag on `Prefs` is how the next share still asks.
  */
 private fun Activity.blockForAge() {
     val prefs = Prefs(this)
     prefs.ageBlocked = true
+    prefs.ageCheckPending = false
     prefs.clearSession()
     WebSession.clear()
     startActivity(AgeBlockedActivity.intent(this))
