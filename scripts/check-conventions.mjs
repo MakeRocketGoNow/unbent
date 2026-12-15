@@ -261,6 +261,29 @@ for (const name of Object.keys(next.schema)) {
   if (!tracked.includes(SCHEMA_DIR + name)) failures.push(`schema: ${SCHEMA_DIR}${name} was removed. Shipped schema files stay.`);
 }
 
+/*
+ * AGENTS.md is read whole into every agent session, so each byte in it is paid for on
+ * every turn of every one. It reached 91 KB a paragraph at a time, each added after a
+ * correction and none ever weighed against the rest, and a trial then scored the same
+ * with 4 KB of it (2026-12-15). The cap is what makes adding to it a decision: a rule
+ * that would pass it has to displace one, or go where rules cost nothing until needed.
+ * Raising the number is allowed, in a commit that says what the new text earned.
+ */
+const AGENTS = 'AGENTS.md';
+const AGENTS_MAX_BYTES = 8 * 1024;
+if (tracked.includes(AGENTS)) {
+  const bytes = Buffer.byteLength(read(AGENTS));
+  if (bytes > AGENTS_MAX_BYTES) {
+    failures.push(
+      `agents-size: ${AGENTS} is ${bytes} bytes; the cap is ${AGENTS_MAX_BYTES}.\n` +
+        '    It is read into every session whole. A new rule goes, in this order: into this script, if a\n' +
+        '    machine can hold it; into a comment beside the code or docs/contributing/, if it explains why\n' +
+        '    something is built as it is; into AGENTS.md only if it is a judgment call or names something\n' +
+        '    that is the user\'s and not an agent\'s, and then something else there makes room for it.',
+    );
+  }
+}
+
 if (tracked.includes(WHATS_NEW)) {
   const length = [...read(WHATS_NEW).trim()].length;
   if (length > 500) failures.push(`whatsnew: ${WHATS_NEW} is ${length} characters; Play takes 500.`);
@@ -287,4 +310,4 @@ if (failures.length) {
   for (const failure of failures) console.error(`  ${failure}\n`);
   process.exit(1);
 }
-console.log(`Conventions hold (${RULES.length + 3} rules).`);
+console.log(`Conventions hold (${RULES.length + 4} rules).`);

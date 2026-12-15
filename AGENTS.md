@@ -17,6 +17,13 @@ were here; the headings are unchanged.
 - [store.md](docs/contributing/store.md): the per-account store and its five rules, note
   history, the change feed, the plan and lapsed accounts, rows read.
 
+**A new rule does not start here.** If a machine can hold it, it is a rule in
+`scripts/check-conventions.mjs` or a test, with the reason in the failure message. If it
+explains why something is built as it is, it is a comment beside the code or a section in
+`docs/contributing/`. It is a line in this file only when it is a judgment call or names
+something that is the user's, and the check caps this file at 8 KB so that it displaces
+something when it is.
+
 ## What the checks hold
 
 `pnpm typecheck`, `pnpm test` and `pnpm check:conventions` must pass. `apps/android`
