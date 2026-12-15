@@ -11463,9 +11463,12 @@ button.settings-nav-item {
   /*
      A held finger selects, so the browser's own answers to a held link (the callout on
      iOS, a text selection on either) are switched off. The rows are links, not prose;
-     nobody selects their text.
+     nobody selects their text. The table's rows too, on the whole row: a finger rests
+     on a field's cell as often as on the name, and there the browser's answer was a
+     selection with handles over the value (`NoteRow`).
   */
-  .note-item {
+  .note-item,
+  .note-row {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
