@@ -96,6 +96,19 @@ jobs:
           [ "$web" = true ] || echo "No web, shared or root file changed: web tests skipped." >> "$GITHUB_STEP_SUMMARY"
           [ "$store" = true ] || echo "No API, store-test, shared or root file changed: store tests skipped." >> "$GITHUB_STEP_SUMMARY"
 
+  # The house rules a machine can hold (scripts/check-conventions.mjs): prose, button and
+  # tooltip conventions, the seams a fetch or an icon goes through, schema files left as
+  # they shipped. On every pull request whatever it touches, since a docs-only change can
+  # break a rule about prose, and with no install: the script is plain Node and git.
+  conventions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node scripts/check-conventions.mjs
+
   check:
     needs: changes
     if: needs.changes.outputs.any == 'true'
@@ -183,7 +196,7 @@ jobs:
   # or cancelled one, including `changes` itself, is not.
   ci:
     name: CI passed
-    needs: [changes, check, web-tests, store-tests]
+    needs: [changes, conventions, check, web-tests, store-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -203,7 +216,7 @@ jobs:
   # the implicit `success()` in this `if` would hold the deploy back rather than ship
   # unchecked, which is the side to fail on.
   deploy:
-    needs: [check, web-tests, store-tests]
+    needs: [conventions, check, web-tests, store-tests]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     env:

@@ -1,0 +1,44 @@
+{
+  "schema": {
+    "0001-init.ts": "ca681f3cdd6bed11",
+    "0002-changes.ts": "5fa3739b3b01a7b7",
+    "0003-revisions.ts": "51056b2c8afd7674",
+    "0004-revision-props.ts": "33491d21116a02ff",
+    "0005-deleted-blobs.ts": "5146f0c008566caf",
+    "0006-tags-nocase.ts": "74e87114e45b8d76",
+    "0007-llm-usage.ts": "a253de78a784dd03",
+    "0008-attachment-bytes.ts": "d02e51f4d4f0df08",
+    "0009-colours.ts": "81864a7cab9302e4",
+    "0010-notebook-views.ts": "44d67d0536edd4d5",
+    "0011-field-style.ts": "15de60edd78aced3"
+  },
+  "em-dash": {
+    "AGENTS.md": 1,
+    "apps/api/src/lib/autofill.test.ts": 1,
+    "apps/api/src/lib/autofill.ts": 1,
+    "apps/api/src/lib/llm.test.ts": 2,
+    "apps/api/src/lib/title-case.test.ts": 2,
+    "apps/api/src/lib/title-case.ts": 2,
+    "apps/api/src/mcp/tools/read.test.ts": 1,
+    "apps/api/src/store/attachments.ts": 2,
+    "apps/api/src/store/schema/0001-init.ts": 2,
+    "apps/api/src/store/text-summary.test.ts": 12,
+    "apps/store-tests/test/attachments-store.test.ts": 1,
+    "apps/store-tests/test/load.test.ts": 1,
+    "apps/web/src/components/ComparePage.test.tsx": 1,
+    "apps/web/src/legal/documents.ts": 8,
+    "apps/web/src/mcp-setup-prompt.test.ts": 1,
+    "apps/web/src/standing-instructions.test.ts": 1,
+    "docs/search.md": 2,
+    "packages/enex/src/ocr-text.test.ts": 3,
+    "packages/enex/src/ocr-text.ts": 2,
+    "packages/shared/src/cursor.test.ts": 1,
+    "packages/shared/src/markdown.test.ts": 2
+  },
+  "button-as-link": {
+    "apps/web/src/components/Import.tsx": 2
+  },
+  "title-on-control": {
+    "apps/web/src/components/OverflowMenu.tsx": 1
+  }
+}

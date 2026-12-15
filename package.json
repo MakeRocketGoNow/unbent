@@ -19,6 +19,7 @@
     "build": "pnpm --filter @unbent/web build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "check:conventions": "node scripts/check-conventions.mjs",
     "compat:update": "pnpm --filter @unbent/web compat:update",
     "compat:bump": "pnpm --filter @unbent/web compat:bump",
     "worktree:setup": "scripts/worktree-setup.sh",
