@@ -135,6 +135,13 @@ export interface TableSelection {
  * and while anything is picked a tap toggles a row rather than opening it
  * (`useNotePress`). On a phone that is the only way, since the column is not drawn there
  * (see `phone`); the picked rows carry the wash and the bar down their left edge.
+ *
+ * Not drawn there even while rows are picked, which is when the list shows a box on
+ * every row. The list's box is laid over the row's corner and moves nothing but the
+ * end of a title. Here it would be a column arriving under the finger that has just
+ * picked the first row, pushing the name and every field a column's width sideways,
+ * and leaving again with the last row unpicked. The row says it is picked to a screen
+ * reader (`aria-selected`), and Space on its link toggles it.
  */
 export function NoteTable({
   notes,
