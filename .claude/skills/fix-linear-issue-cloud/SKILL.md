@@ -133,7 +133,7 @@ Both suites have to pass:
 
 ```bash
 pnpm --filter @unbent/web test
-npx tsc --noEmit
+pnpm typecheck
 ```
 
 `apps/android` is outside the workspace and `pnpm -r` skips it silently; if you touched it,

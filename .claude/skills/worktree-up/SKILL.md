@@ -49,8 +49,8 @@ run is harmless but slow. A worktree you created during the session gets no hook
 
 `git worktree add` brings tracked files and nothing else, so until this runs the worktree
 has no `.dev.vars` (the Worker starts with no `BETTER_AUTH_SECRET`), no dependencies, and
-no local database. The script copies the gitignored files across, installs, seeds D1 and R2
-from the main checkout, applies migrations, and prints the ports. It is idempotent.
+no local database. The script copies the gitignored files across, installs, seeds D1, the
+note stores (`do/`) and R2 from the main checkout, applies migrations, and prints the ports. It is idempotent.
 
 **Which variant:**
 
@@ -58,8 +58,8 @@ from the main checkout, applies migrations, and prints the ports. It is idempote
   migrations. Right for UI and layout work, and anything where you only need *some* notes
   rather than *their* notes, which, with step 4, is almost everything. Use it unless the
   user has said they want their real notes.
-- **Omitting `--fresh`** copies the main checkout's D1 *and* R2. R2 can be ~110M and the D1
-  carries the user's real local notes. The upside is the browser arrives already signed
+- **Omitting `--fresh`** copies the main checkout's D1, its note stores (`do/`) *and* R2. R2 can be
+  ~110M and `do/` carries the user's real local notes. The upside is the browser arrives already signed
   in: the localhost session cookie is host-only and ports do not scope cookies.
 
 **Don't copy the real corpus unless asked.** It is a decision about the user's disk and

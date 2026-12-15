@@ -155,8 +155,8 @@ Everything else is in [docs/](docs/README.md): [setting up a checkout](docs/deve
 [history and trash](docs/history-and-trash.md), [billing](docs/billing.md),
 [the Android](docs/android.md) and [iOS](docs/ios.md) apps,
 [architecture and durability](docs/architecture.md), [backups and export](docs/backups.md),
-and the [known gaps](docs/known-gaps.md). [AGENTS.md](AGENTS.md) holds the standards the
-code is held to.
+and [connecting an assistant](docs/assistants.md). [AGENTS.md](AGENTS.md) holds the standards the
+code is held to, in short, and [docs/contributing](docs/contributing/) at length.
 
 ## License
 

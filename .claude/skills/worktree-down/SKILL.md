@@ -63,7 +63,7 @@ du -sh apps/api/.wrangler/state/v3/*
 ```
 
 A used worktree typically holds ~800M of `node_modules` and a few MB of `.wrangler` state:
-D1, R2, and an `observability` directory that is usually the bulk of it and means nothing
+D1, the note stores under `do/`, R2, and an `observability` directory that is usually the bulk of it and means nothing
 outside the run that wrote it.
 
 ## 4. Ask before deleting anything
@@ -82,16 +82,17 @@ and ask: don't offer deletion as though the work were disposable.
 Then, in increasing order of destructiveness, offer only what applies:
 
 **The local database.** The repo's rule is that local notes are disposable *but you ask
-first every time*, because the plan is a final import from the real Evernote corpus and the
-state may have changed since the last conversation. Prefer the scripts that back up first:
+first every time*, because a local database may hold a copy the user is in the middle of
+looking at and the state may have changed since the last conversation. Prefer the scripts that back up first:
 
 ```bash
-pnpm --filter @unbent/api db:reset      # rebuild D1 from migrations, backing up first
-pnpm --filter @unbent/api reset:local   # D1 and R2 both, backing up D1 first
+pnpm --filter @unbent/api db:reset      # D1 and the note stores (do/), backing both up first
+pnpm --filter @unbent/api reset:local   # those and R2, backing up D1 and do/ first
 ```
 
 Reach for `rm -rf .wrangler/state/v3/d1` only if the user asks for it specifically. It has
-already destroyed real local notes once, which is why those scripts exist.
+already destroyed real local notes once, which is why those scripts exist, and on its own
+it leaves every note store in `do/` belonging to an account that is gone.
 
 **The worktree itself.** Destructive and not yours to run unprompted. Give the user the
 command rather than executing it on your own initiative:

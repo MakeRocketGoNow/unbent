@@ -5,6 +5,10 @@ of it unchanged: each is a design record as much as a manual, with the decision 
 alternative that was rejected, which is the house style ([AGENTS.md](../AGENTS.md)).
 
 - [Development](development.md): setting up a checkout, and working from a worktree.
+- [Contributing](contributing/): the standards the code is held to, at length:
+  [conventions](contributing/conventions.md), [running things](contributing/running.md),
+  [the offline shell](contributing/offline.md) and [the store](contributing/store.md).
+  [AGENTS.md](../AGENTS.md) is the short form an agent is handed.
 - [Self-hosting](self-hosting.md): Running your own instance (the button, GitHub Actions,
   from your laptop, your own domain, everything you can set, who runs this instance, page
   statistics, errors in the browser, the dev instance, preview deployments, choosing
@@ -24,4 +28,5 @@ alternative that was rejected, which is the house style ([AGENTS.md](../AGENTS.m
   Durability, and Blob garbage collection.
 - [Backups and export](backups.md): the export, Restoring or moving to another Unbent,
   Importing from Notion, and Importing from Joplin.
-- [Known gaps](known-gaps.md): what is advertised and not yet enforced.
+- [Connecting an AI assistant](assistants.md): the MCP server, what a connection may
+  reach, and standing instructions.
