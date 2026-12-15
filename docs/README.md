@@ -24,4 +24,5 @@ alternative that was rejected, which is the house style ([AGENTS.md](../AGENTS.m
   Durability, and Blob garbage collection.
 - [Backups and export](backups.md): the export, Restoring or moving to another Unbent,
   Importing from Notion, and Importing from Joplin.
-- [Known gaps](known-gaps.md): what is advertised and not yet enforced.
+- [Connecting an AI assistant](assistants.md): the MCP server, what a connection may
+  reach, and standing instructions.

@@ -21,7 +21,8 @@ pnpm outdated -r
 
 Take everything that isn't held below, in one commit for the plain minors and patches and
 one per family or major that needs reading. Then run what CI runs: `pnpm typecheck`,
-`pnpm --filter @unbent/api test:unit`, `pnpm --filter @unbent/seed test`, `pnpm build`,
+`pnpm --filter @unbent/api test:unit`, `pnpm --filter @unbent/seed test`,
+`pnpm --filter @unbent/clip test`, `pnpm --filter @unbent/enex test`, `pnpm build`,
 `pnpm --filter @unbent/web test`, `pnpm --filter @unbent/store-tests test`, and
 `pnpm gate:offline` for anything the local library, the outbox or the service worker sits
 on. A major gets its changelog read, not just its tests run.
