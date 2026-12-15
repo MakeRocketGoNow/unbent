@@ -17,10 +17,9 @@ interface NotesViewMenuProps {
   onChange: (next: NotesViewMode) => void;
   /**
    * Why the table cannot be chosen here, when it cannot: outside a single notebook there
-   * are no fields to make columns of, and a phone has no room for columns. Offered and
-   * faded rather than left out, because a choice that only appears inside a notebook on a
-   * desktop cannot be found from the place most people start. A sentence, since it is
-   * shown under the item as it stands.
+   * are no fields to make columns of. Offered and faded rather than left out, because a
+   * choice that only appears inside a notebook cannot be found from the place most
+   * people start. A sentence, since it is shown under the item as it stands.
    */
   tableDisabledReason?: string | undefined;
 }

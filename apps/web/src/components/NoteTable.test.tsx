@@ -210,6 +210,24 @@ describe('the selection column', () => {
     expect(sel.onClear).toHaveBeenCalled();
   });
 
+  it("leaves a finger held on a row's checkbox to the checkbox", async () => {
+    // The press would pick the row and the checkbox's own click then unpick it.
+    const sel = selection();
+    const { findByRole } = harness({ selection: sel });
+    const box = await findByRole('checkbox', { name: 'Select Ski trip' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(box, { pointerType: 'touch', clientX: 10, clientY: 100 });
+      vi.advanceTimersByTime(600);
+      expect(sel.onPick).not.toHaveBeenCalled();
+      fireEvent.pointerUp(box, { pointerType: 'touch' });
+      fireEvent.click(box);
+      expect(sel.onPick).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('picks on a modifier click anywhere on the row, without opening the note', async () => {
     const sel = selection();
     const { findByText, getAllByRole, history } = harness({ selection: sel });
@@ -262,5 +280,87 @@ describe('the selection column', () => {
       await empty.findByRole('table');
       expect(empty.container.querySelector('tfoot')).toBeNull();
     });
+  });
+});
+
+/*
+ * The table on a phone: no column of checkboxes and no editing in a cell, and a finger
+ * selects as it does in the list, wherever on the row it rests.
+ */
+describe('on a phone', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  const selection = (over: Partial<NonNullable<Parameters<typeof NoteTable>[0]['selection']>> = {}) => ({
+    has: () => false,
+    active: false,
+    all: false,
+    onPick: vi.fn(),
+    onSelectAll: vi.fn(),
+    onClear: vi.fn(),
+    ...over,
+  });
+
+  it('draws no checkboxes, and the name is the first column again', async () => {
+    const { findByRole, queryAllByRole, getAllByRole } = harness({ selection: selection(), phone: true });
+    const table = await findByRole('table');
+    expect(queryAllByRole('checkbox')).toEqual([]);
+    // `selectable` is what moves the pin off the first column in the stylesheet.
+    expect(table.classList.contains('selectable')).toBe(false);
+    expect(getAllByRole('row')[1]!.querySelector('td')?.textContent).toBe('Ski trip');
+  });
+
+  it('selects the row a finger rests on, in any cell, and does not then open it', async () => {
+    const sel = selection();
+    const { findByRole, getAllByRole, history } = harness({ selection: sel, phone: true });
+    await findByRole('table');
+    vi.useFakeTimers();
+    const cell = getAllByRole('row')[1]!.querySelectorAll('td')[1]!;
+    fireEvent.pointerDown(cell, { pointerType: 'touch', clientX: 200, clientY: 100 });
+    vi.advanceTimersByTime(600);
+    expect(sel.onPick).toHaveBeenCalledWith('n1', { range: false });
+    // The finger lifting is a click, which would open the note that was just picked.
+    fireEvent.pointerUp(cell, { pointerType: 'touch' });
+    fireEvent.click(cell);
+    expect(sel.onPick).toHaveBeenCalledTimes(1);
+    expect(history.location.pathname).toBe('/notes');
+  });
+
+  it('is a scroll, not a press, once the finger has moved', async () => {
+    const sel = selection();
+    const { findByRole, getAllByRole } = harness({ selection: sel, phone: true });
+    await findByRole('table');
+    vi.useFakeTimers();
+    const cell = getAllByRole('row')[1]!.querySelectorAll('td')[1]!;
+    fireEvent.pointerDown(cell, { pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(cell, { pointerType: 'touch', clientX: 140, clientY: 100 });
+    vi.advanceTimersByTime(600);
+    expect(sel.onPick).not.toHaveBeenCalled();
+  });
+
+  it('toggles a row on a tap while anything is selected, rather than opening it', async () => {
+    const sel = selection({ active: true });
+    const { findByRole, getAllByRole, history } = harness({ selection: sel, phone: true });
+    await findByRole('table');
+    const cell = getAllByRole('row')[2]!.querySelectorAll('td')[1]!;
+    fireEvent.pointerDown(cell, { pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.pointerUp(cell, { pointerType: 'touch' });
+    fireEvent.click(cell);
+    expect(sel.onPick).toHaveBeenCalledWith('n2', { range: false });
+    expect(history.location.pathname).toBe('/notes');
+  });
+
+  it('draws no control in a cell, whatever the caller passes to edit with', async () => {
+    const { findByRole, container } = harness({ columns: noteColumns([status, packed]), onEdit: () => {}, phone: true });
+    await findByRole('table');
+    expect(container.querySelectorAll('tbody select, tbody input')).toHaveLength(0);
+  });
+
+  it('does not ask the row to keep focus, since the note takes the table\'s place', async () => {
+    const { findByRole, getAllByRole } = harness({ phone: true });
+    await findByRole('table');
+    expect(getAllByRole('row')[1]!.hasAttribute('data-keep-focus')).toBe(false);
   });
 });

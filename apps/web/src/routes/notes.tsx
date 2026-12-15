@@ -124,7 +124,7 @@ export const filters = z.object({
    * and Back returns to it. That is every list now, a phone's included: the cards are
    * drawn everywhere the list is, so there is no list left with only one way to look.
    * Not among the loader's dependencies: it changes what is drawn, never what is fetched.
-   * Where a table cannot be drawn (a phone, outside a notebook, over search results)
+   * Where a table cannot be drawn (outside a notebook, over search results)
    * it is ignored rather than stripped, so the link still means it on a screen that can.
    */
   view: z.enum(['list', 'cards', 'table']).optional().catch(undefined),

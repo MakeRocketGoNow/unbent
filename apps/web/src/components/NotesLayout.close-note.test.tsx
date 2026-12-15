@@ -161,6 +161,39 @@ describe('opening one note after another beside a table', () => {
   });
 });
 
+describe('the table on a phone', () => {
+  const phone = () =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  it('is drawn, without the column of checkboxes', async () => {
+    phone();
+    setup();
+    mount(TABLE);
+    await row('Alpha');
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+  });
+
+  it('opens a note as a step of its own, so Back from a second is the first', async () => {
+    // The note has replaced the table, as it replaces the list: there is no row beside
+    // it to press, so a second note can only have been reached through the first.
+    phone();
+    setup();
+    const { router, path } = mount(TABLE);
+    await open('Alpha', path, 'a');
+    await router.navigate({ to: '/notes/$noteId', params: { noteId: 'b' }, search: (p) => p });
+    router.history.back();
+    await waitFor(() => expect(path()).toBe('/notes/a'));
+    router.history.back();
+    await waitFor(() => expect(path()).toBe('/notes'));
+  });
+});
+
 describe('Escape on a row', () => {
   it('closes the note beside a table, back through the history, so forward is the note', async () => {
     setup();

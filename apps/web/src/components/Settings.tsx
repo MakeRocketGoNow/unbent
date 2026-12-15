@@ -213,8 +213,8 @@ export function Settings({ onChanged, createRequested = false, onCreateRequested
                 onChanged();
               }}
               /* The new notebook, as its table: the columns are its fields, which is what
-                 the template was for. On a phone the table cannot be drawn and the URL's
-                 `view` is ignored, so the list opens instead. */
+                 the template was for. On a phone too, now that it draws the table: the
+                 list opened there while it could not. */
               onDone={(name) => {
                 void navigate({
                   to: '/notes',
