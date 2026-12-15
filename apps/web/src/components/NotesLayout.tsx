@@ -1868,13 +1868,12 @@ export function NotesLayout({ children }: { children: React.ReactNode }) {
             onLoadMore={() => void list.fetchNextPage()}
             onSort={sortBy}
             onKeyDown={onListKeysWithSelection}
-            // Not on a phone, where the note has replaced the table and is a page.
-            inPlace={!isMobile && layout.open !== undefined}
+            inPlace={layout.open !== undefined}
             tableRef={tableRef}
             empty={searching ? searchEmpty : emptyMessage}
+            // Read-only on a phone, and a note opened there is a page: `NoteTable` holds both.
             phone={isMobile}
-            // Read-only on a phone: see `phone` on `NoteTable`.
-            onEdit={isMobile ? undefined : onEditCell}
+            onEdit={onEditCell}
             totals={tableTotals}
             selection={{
               has: selection.has,

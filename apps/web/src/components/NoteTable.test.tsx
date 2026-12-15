@@ -352,6 +352,12 @@ describe('on a phone', () => {
     expect(history.location.pathname).toBe('/notes');
   });
 
+  it('draws no control in a cell, whatever the caller passes to edit with', async () => {
+    const { findByRole, container } = harness({ columns: noteColumns([status, packed]), onEdit: () => {}, phone: true });
+    await findByRole('table');
+    expect(container.querySelectorAll('tbody select, tbody input')).toHaveLength(0);
+  });
+
   it('does not ask the row to keep focus, since the note takes the table\'s place', async () => {
     const { findByRole, getAllByRole } = harness({ phone: true });
     await findByRole('table');

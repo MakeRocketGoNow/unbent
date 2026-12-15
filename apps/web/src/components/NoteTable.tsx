@@ -76,13 +76,16 @@ interface NoteTableProps {
    */
   totals?: TableTotals | undefined;
   /**
-   * The table is a phone's whole screen, and a note opened from it takes its place.
+   * The table is a phone's whole screen, and a note opened from it takes its place:
+   * what `NoteListItem` and `NoteCard` call `replacedByNote`, and the rest of what a
+   * phone changes, under one prop so that a caller says it once.
    *
-   * Three things follow, and the stylesheet's phone rules are the rest. No column of
+   * Four things follow here, and the stylesheet's phone rules are the rest. No column of
    * checkboxes: it is a ninth of the width on every row, for something a resting finger
    * already does (see "Selecting several" below). A row does not keep focus when its
    * note opens, since the table is gone by then and the note should open ready to write
-   * in, as it does from the list (`NoteListItem`). And the caller passes no `onEdit`: a
+   * in, as it does from the list. `inPlace` is not honoured, for the same reason: there
+   * is no row beside the note to open the next one from. And `onEdit` is not either: a
    * select under a thumb that is scrolling sideways is a value changed by accident.
    */
   phone?: boolean;
@@ -159,6 +162,9 @@ export function NoteTable({
   const footed = totals && notes.length > 0 && columns.some((c) => totalable(c) && totals.sums.has(c.id));
   /** The column of checkboxes is drawn; the selection itself may be there without it. */
   const checks = selection !== undefined && !phone;
+  // What a phone does not honour; see `phone`.
+  const editable = phone ? undefined : onEdit;
+  const replaces = inPlace && !phone;
   const span = columns.length + (checks ? 1 : 0);
   const autoLoad = useAutoLoad({
     enabled: hasNextPage && !isFetchingNextPage,
@@ -237,12 +243,12 @@ export function NoteTable({
               key={note.id}
               note={note}
               columns={columns}
-              onEdit={onEdit}
+              onEdit={editable}
               selection={selection}
               checks={checks}
               hint={hints?.get(note.id)}
               tagColor={tagColor}
-              inPlace={inPlace}
+              inPlace={replaces}
               keepFocus={!phone}
             />
           ))}
