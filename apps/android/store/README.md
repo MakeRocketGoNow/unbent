@@ -87,8 +87,9 @@ Auto-fill, and the notebooks, views and fields that keep it all findable.
    views under it
 7. `07-field-filters.png`, filtering a notebook by its custom fields
 
-There is no table view among them: the table needs a wider screen than a phone, so the
-phone shows views through the drawer and the field filters instead.
+There is no table view among them yet. They were shot while the table needed a wider
+screen than a phone; it is drawn on a phone now, scrolled sideways with the name pinned,
+and a shot of a notebook as its table belongs in the set the next time it is shot.
 
 ## How they were produced
 
