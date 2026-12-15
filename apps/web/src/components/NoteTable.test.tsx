@@ -210,6 +210,24 @@ describe('the selection column', () => {
     expect(sel.onClear).toHaveBeenCalled();
   });
 
+  it("leaves a finger held on a row's checkbox to the checkbox", async () => {
+    // The press would pick the row and the checkbox's own click then unpick it.
+    const sel = selection();
+    const { findByRole } = harness({ selection: sel });
+    const box = await findByRole('checkbox', { name: 'Select Ski trip' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(box, { pointerType: 'touch', clientX: 10, clientY: 100 });
+      vi.advanceTimersByTime(600);
+      expect(sel.onPick).not.toHaveBeenCalled();
+      fireEvent.pointerUp(box, { pointerType: 'touch' });
+      fireEvent.click(box);
+      expect(sel.onPick).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('picks on a modifier click anywhere on the row, without opening the note', async () => {
     const sel = selection();
     const { findByText, getAllByRole, history } = harness({ selection: sel });

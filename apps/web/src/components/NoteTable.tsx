@@ -342,6 +342,14 @@ function NoteRow({ note, columns, onEdit, selection, checks, hint, tagColor, inP
       // down so the arrows keep working. Read by `useListKeys`' pointerdown.
       {...(keepFocus ? { 'data-keep-focus': '' } : {})}
       {...pointer}
+      // Not from a control in a cell (the row's checkbox, a field's select). Its own
+      // click follows the finger lifting, and the row never sees that click to swallow
+      // it: a checkbox held for the press's half second was picked by the press and
+      // unpicked by its click, and a held select picked the row and then opened.
+      onPointerDown={(e) => {
+        if (e.target instanceof Element && e.target.closest('input, select, button, label')) return;
+        pointer.onPointerDown(e);
+      }}
       onClick={(e) => {
         if (!(e.target instanceof Element)) return;
         // A control in a cell, or the name link itself, handles its own click.
