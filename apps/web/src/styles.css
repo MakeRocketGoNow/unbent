@@ -1994,7 +1994,9 @@ th[aria-sort] .note-th-sort { color: var(--fg); }
     padding-left: 0;
     overscroll-behavior-x: contain;
     /* What is brought into view (a heading focused, a row arrowed to) lands beside
-       the pinned name, not under it: the name's two fifths, below. */
+       the pinned name, not under it: the name's two fifths, below. A percentage here
+       and `cqi` there, for one width: this element is the container those cells
+       measure, and its own `cqi` would be measured against something further out. */
     scroll-padding-left: 42%;
   }
 
@@ -2087,18 +2089,20 @@ th[aria-sort] .note-th-sort { color: var(--fg); }
      The room was first a blank row inside the table, above the totals, which kept the
      arithmetic simpler and left a short notebook's total stranded a gap below its rows.
   */
+  /* The totals row's height, once: the room, the pin and the button's lift all move by it. */
+  .sidebar { --table-totals: 2.75rem; }
   .note-table-wrap { padding-bottom: 5rem; }
-  .note-table-wrap:has(tfoot) { padding-bottom: 7.75rem; }
+  .note-table-wrap:has(tfoot) { padding-bottom: calc(5rem + var(--table-totals)); }
   .note-table tfoot td {
-    height: 2.75rem;
+    height: var(--table-totals);
     padding-block: 0;
     /* A pinned cell is held inside the scroller's padding, so `bottom: 0` is the top
        of the room above, not the floor: the row floated a button's height up the
        screen with rows passing under it. Down by the room, it is on the floor. */
-    bottom: -7.75rem;
+    bottom: calc(-5rem - var(--table-totals));
   }
   .sidebar:has(.note-table tfoot) > .fab {
-    bottom: calc(1rem + 2.75rem + env(safe-area-inset-bottom));
+    bottom: calc(1rem + var(--table-totals) + env(safe-area-inset-bottom));
   }
 }
 
