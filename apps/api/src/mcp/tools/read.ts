@@ -47,11 +47,13 @@ const notebookFilter = z
 /**
  * Which date `list_notes` filters on. It follows the sort, but "title" has no date of its
  * own and the trash is always ranged by when a note was trashed, so "whichever date the
- * sort names", which this used to say, was wrong for both.
+ * sort names", which this used to say, was wrong for both. A field sort has none either,
+ * and it wins over `sort`, so "created" beside a `sortField` still ranges the updated date:
+ * said here as well as on `sortField`, for a model that reads only `from`.
  */
 const LIST_DATE_RANGE =
-  'Inclusive (UTC). Filters the created date when sort is "created", otherwise the updated ' +
-  'date; with trashed, the date the note was trashed.';
+  'Inclusive (UTC). Filters the created date when sort is "created" and no sortField is ' +
+  'given, otherwise the updated date; with trashed, the date the note was trashed.';
 
 /**
  * How many notes a page of `list_notes` may carry.
@@ -302,7 +304,10 @@ export function registerReadTools(
       description:
         'List notes without searching, newest first by default. Use this to browse, to page ' +
         'through a notebook or tag, to narrow a notebook by its custom field values, or (with ' +
-        'sort "updated" and a from date) to find what changed recently. Returns an excerpt ' +
+        'sort "updated" and a from date) to find what changed recently. With sortField, a ' +
+        'notebook comes back in the order of one of its custom fields, as the app\'s table ' +
+        'sorts it, so "the five coupons that expire soonest" is one call: ' +
+        '{"notebook":"Coupons","sortField":"Expires","order":"asc","limit":5}. Returns an excerpt ' +
         'per note rather than the body; call get_note for that. With attachmentSummaries, ' +
         'each note also lists its files with a short summary of each, which is usually enough ' +
         'to fill a notebook\'s fields from its scans without reading every file. When the ' +
@@ -352,6 +357,24 @@ export function registerReadTools(
               'archive give a notebook.',
           ),
         sort: z.enum(['updated', 'created', 'title']).default('updated'),
+        sortField: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe(
+            'Order by this custom field instead of sort, by name, with order giving the ' +
+              'direction. Needs notebook, and the name must be one of its fields. A number, ' +
+              'a date and a checkbox (unticked before ticked) order by value; a select by ' +
+              'its options as the notebook lists them, not alphabetically, with a value ' +
+              'that is no longer an option after them; text, a URL and the rest ' +
+              'alphabetically without case. A multiselect orders by its whole list read ' +
+              'as text, which is rarely the order wanted. Notes with no value for the ' +
+              'field come last in both directions, and equal values are settled by note ' +
+              'id, which is stable from page to page and means nothing else. A from or to ' +
+              'date reads the updated date. Works with fields, compact, include and ' +
+              'cursor. Not with trashed.',
+          ),
         order: z.enum(['asc', 'desc']).default('desc'),
         from: dateOnly.describe(LIST_DATE_RANGE),
         to: dateOnly.describe(LIST_DATE_RANGE),
@@ -365,7 +388,7 @@ export function registerReadTools(
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ limit, cursor, compact, include, attachmentSummaries, tag, notebook, fields, untagged, sort, order, from, to, trashed }) => {
+    async ({ limit, cursor, compact, include, attachmentSummaries, tag, notebook, fields, untagged, sort, sortField, order, from, to, trashed }) => {
       if (attachmentSummaries && compact) {
         return toolError(
           'attachmentSummaries cannot be combined with compact: a compact page is up to ' +
@@ -387,9 +410,21 @@ export function registerReadTools(
             'pass compact true to get only the fields you name.',
         );
       }
+      if (sortField && trashed) {
+        // Refused, where the store would quietly ignore the field: the caller asked for an
+        // order and would read the page it got as that order.
+        return toolError(
+          'sortField cannot be combined with trashed: the trash is ordered by when each ' +
+            'note was trashed, whatever sort is asked for.',
+        );
+      }
       let scope: { defs: FieldDef[]; notebook: string } | undefined;
-      if (fields?.length || include) {
-        const found = await notebookFieldDefs(notes, notebook, fields?.length ? 'Field filters need' : 'include needs');
+      if (fields?.length || include || sortField) {
+        const found = await notebookFieldDefs(
+          notes,
+          notebook,
+          fields?.length ? 'Field filters need' : include ? 'include needs' : 'sortField needs',
+        );
         if ('error' in found) return toolError(found.error);
         scope = found;
       }
@@ -405,6 +440,25 @@ export function registerReadTools(
         if ('error' in def) return toolError(def.error);
         if (!included.includes(def)) included.push(def);
       }
+      let sortDef: FieldDef | undefined;
+      if (sortField) {
+        const def = defByName(scope!.defs, sortField, scope!.notebook);
+        if ('error' in def) return toolError(def.error);
+        sortDef = def;
+      }
+      // The definition, as the HTTP route passes it, for the page, the count and the cursor
+      // alike: the three have to agree on the column, or a walk skips and repeats rows.
+      const bySort = sortDef ? { sortField: sortDef } : {};
+      /*
+       * A compact page carries only the values `include` named, and the cursor is read off
+       * the last row's value for the sort field (`fieldSortKey`). Sorted by a field nobody
+       * included, that value would be missing, the cursor would say "no value", and the
+       * next page would start among the valueless notes, skipping every valued note not
+       * yet shown, with nothing to say so. So the sort field's value is always loaded. It
+       * is not added to the rows: they show what `include` asked for.
+       */
+      const compactFields = included.map((d) => d.id);
+      if (sortDef && !compactFields.includes(sortDef.id)) compactFields.push(sortDef.id);
       const { items, total, summaries } = await notes.listPage(
         {
           limit,
@@ -414,24 +468,25 @@ export function registerReadTools(
           fields: fieldFilters,
           untagged,
           compact,
-          compactFields: included.map((d) => d.id),
+          compactFields,
           sort,
           order,
           from,
           to,
           trashed,
+          ...bySort,
         },
         // Counted once, on the first page. A count that no stored number answers (a field
         // filter, a date range, `untagged`) reads every note in scope, and repeating it on
         // each page of a long walk cost more than the pages did: ten pages of the untagged
         // notes of a three-thousand-note account read 48,000 rows, 45,000 of them counting.
         // The answer cannot have changed in a way the caller could use mid-walk anyway.
-        cursor ? null : { tags: tag, notebook, fields: fieldFilters, untagged, trashed, from, to, sort },
+        cursor ? null : { tags: tag, notebook, fields: fieldFilters, untagged, trashed, from, to, sort, ...bySort },
         { summaries: attachmentSummaries, vision: readers.vision },
       );
       // The same helper the HTTP route uses, so a cursor means the same thing on both and
       // cannot disagree with the sort that produced the page.
-      const cursorForNext = nextCursor(items, { limit, sort, trashed });
+      const cursorForNext = nextCursor(items, { limit, sort, trashed, ...bySort });
       return jsonResult({
         ...partial,
         ...(total === null ? {} : { total }),

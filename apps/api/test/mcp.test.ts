@@ -1544,6 +1544,139 @@ describe('list_notes compact with include (MAK-216)', () => {
   });
 });
 
+/**
+ * Sorting a notebook by a custom field through MCP, on the real path.
+ *
+ * The order is the store's and the HTTP list has its own suite (field-sort.test.ts). What
+ * this proves is that the tool reaches that order by a field's name, and that walking it
+ * page by page neither skips nor repeats a note: the failure a cursor built from the wrong
+ * value produces, which no single page shows. Compact is walked too, sorted by a field it
+ * does not include, since that page does not carry the value the cursor is made from
+ * unless the tool asks for it.
+ */
+describe('list_notes with sortField', () => {
+  async function call(name: string, args: Record<string, unknown>) {
+    return JSON.parse(toolText((await mcp(alice.token, 'tools/call', { name, arguments: args })).body));
+  }
+
+  /** Every title in order, two notes a page, failing on a note seen twice. */
+  async function walk(args: Record<string, unknown>): Promise<string[]> {
+    const titles: string[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 20; guard += 1) {
+      const page = await call('list_notes', { ...args, limit: 2, ...(cursor ? { cursor } : {}) });
+      for (const n of page.notes as Array<{ id: string; title: string }>) {
+        if (seen.has(n.id)) throw new Error(`${n.title} came back twice`);
+        seen.add(n.id);
+        titles.push(n.title);
+      }
+      if (!page.cursor) return titles;
+      cursor = page.cursor;
+    }
+    throw new Error('the walk did not end');
+  }
+
+  let notebook: string;
+  /** Title to id, for the order of a tie, which is by id. */
+  const ids = new Map<string, string>();
+
+  beforeAll(async () => {
+    notebook = `Acme Queue ${Date.now()}`;
+    const { id: notebookId } = await call('create_notebook', { name: notebook });
+    await call('create_notebook_field', { notebookId, name: 'Priority', type: 'number' });
+    await call('create_notebook_field', { notebookId, name: 'Due', type: 'date' });
+    // Not alphabetical, so option order and text order give different answers.
+    await call('create_notebook_field', { notebookId, name: 'Stage', type: 'select', options: ['Queued', 'Started', 'Done'] });
+    const rows: Array<[string, Record<string, unknown>]> = [
+      ['Alpha', { Priority: 9, Due: '2026-03-01', Stage: 'Done' }],
+      ['Bravo', { Priority: 10, Due: '2026-01-15', Stage: 'Queued' }],
+      // The same Priority as Delta: a tie, and one that straddles a page of two.
+      ['Charlie', { Priority: 5, Due: '2026-02-01', Stage: 'Started' }],
+      ['Delta', { Priority: 5, Stage: 'Queued' }],
+      // No values at all: last, whichever way the list runs.
+      ['Echo', {}],
+      ['Foxtrot', {}],
+    ];
+    for (const [title, fields] of rows) {
+      const { id } = await call('create_note', { title, notebook, fields });
+      ids.set(title, id);
+    }
+  });
+
+  /** These titles as a tie comes back: by id, the way the list runs. */
+  const tied = (titles: string[], order: 'asc' | 'desc') =>
+    [...titles].sort((a, b) => (ids.get(a)! < ids.get(b)! ? -1 : 1) * (order === 'asc' ? 1 : -1));
+
+  it('orders a number by value, ties by id, and the notes without one last both ways', async () => {
+    expect(await walk({ notebook, sortField: 'priority', order: 'asc' })).toEqual([
+      ...tied(['Charlie', 'Delta'], 'asc'),
+      'Alpha',
+      'Bravo',
+      ...tied(['Echo', 'Foxtrot'], 'asc'),
+    ]);
+    // 10 before 9: by value, where text would put "9" first.
+    expect(await walk({ notebook, sortField: 'Priority', order: 'desc' })).toEqual([
+      'Bravo',
+      'Alpha',
+      ...tied(['Charlie', 'Delta'], 'desc'),
+      ...tied(['Echo', 'Foxtrot'], 'desc'),
+    ]);
+  });
+
+  it('orders a date by the day', async () => {
+    const valueless = (order: 'asc' | 'desc') => tied(['Delta', 'Echo', 'Foxtrot'], order);
+    expect(await walk({ notebook, sortField: 'Due', order: 'asc' })).toEqual(['Bravo', 'Charlie', 'Alpha', ...valueless('asc')]);
+    expect(await walk({ notebook, sortField: 'Due', order: 'desc' })).toEqual(['Alpha', 'Charlie', 'Bravo', ...valueless('desc')]);
+  });
+
+  it('orders a select by its options as the notebook lists them, not by their text', async () => {
+    expect(await walk({ notebook, sortField: 'Stage', order: 'asc' })).toEqual([
+      ...tied(['Bravo', 'Delta'], 'asc'),
+      'Charlie',
+      'Alpha',
+      ...tied(['Echo', 'Foxtrot'], 'asc'),
+    ]);
+    expect(await walk({ notebook, sortField: 'Stage', order: 'desc' })).toEqual([
+      'Alpha',
+      'Charlie',
+      ...tied(['Bravo', 'Delta'], 'desc'),
+      ...tied(['Echo', 'Foxtrot'], 'desc'),
+    ]);
+  });
+
+  it('walks a compact page in the same order, sorted by a field it does not include', async () => {
+    const full = await walk({ notebook, sortField: 'Priority', order: 'desc' });
+    expect(await walk({ notebook, sortField: 'Priority', order: 'desc', compact: true })).toEqual(full);
+    expect(await walk({ notebook, sortField: 'Priority', order: 'desc', compact: true, include: ['Stage'] })).toEqual(full);
+  });
+
+  it('sorts what a field filter leaves, and counts it', async () => {
+    const page = await call('list_notes', {
+      notebook,
+      fields: [{ field: 'Stage', op: 'ne', value: 'Done' }, { field: 'Priority', op: 'set' }],
+      sortField: 'Priority',
+      order: 'desc',
+      limit: 1,
+    });
+    expect(page.notes.map((n: { title: string }) => n.title)).toEqual(['Bravo']);
+    expect(page.total).toBe(3);
+  });
+
+  it('gives the same order as the list the app reads', async () => {
+    const { notebooks } = await call('list_notebooks', {});
+    const field = notebooks
+      .find((nb: { name: string }) => nb.name === notebook)
+      .fields.find((f: { name: string }) => f.name === 'Stage');
+    const res = await fetch(
+      `${BASE}/api/notes?notebook=${encodeURIComponent(notebook)}&sortField=${field.id}&order=desc&limit=50`,
+      { headers: { Cookie: alice.cookie, Origin: ORIGIN } },
+    );
+    const { items } = (await res.json()) as { items: Array<{ title: string }> };
+    expect(await walk({ notebook, sortField: 'Stage', order: 'desc' })).toEqual(items.map((n) => n.title));
+  });
+});
+
 describe('create_notes (MAK-214)', () => {
   async function call(name: string, args: Record<string, unknown>) {
     return mcp(alice.token, 'tools/call', { name, arguments: args });

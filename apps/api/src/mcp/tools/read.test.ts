@@ -217,6 +217,119 @@ describe('list_notes compact with include (MAK-216)', () => {
   });
 });
 
+/*
+ * The order itself is the store's, pinned where the SQL is (test/field-sort.test.ts and the
+ * live MCP suite). What the tool adds is the name, and three places the definition has to
+ * reach together: the page, the count and the cursor.
+ */
+describe('list_notes with sortField', () => {
+  const def = (id: string, name: string, type: FieldDef['type']): FieldDef => ({
+    id,
+    notebookId: 'nb-1',
+    name,
+    type,
+    options: [],
+    scale: null,
+    currency: null,
+    position: 0,
+  });
+  const expires = def('f-expires', 'Expires', 'date');
+  const fields = [expires, def('f-store', 'Store', 'text')];
+  const held = (fieldId: string, name: string, type: string, value: string) => ({
+    fieldId,
+    name,
+    type,
+    value,
+    notebookId: 'nb-1',
+    notebook: 'Coupons',
+    position: 0,
+  });
+
+  function listRepo() {
+    const pages: Array<{ list: Record<string, unknown>; count: Record<string, unknown> | null }> = [];
+    const repo = {
+      notebookByName: async (name: string) =>
+        name.toLowerCase() === 'coupons' ? { id: 'nb-1', name: 'Coupons', fields } : null,
+      listPage: async (list: Record<string, unknown>, count: Record<string, unknown> | null) => {
+        pages.push({ list, count });
+        return {
+          items: [
+            {
+              id: 'n1',
+              title: 'Acme 10% off',
+              notebook: 'Coupons',
+              notebookId: 'nb-1',
+              createdAt: 0,
+              updatedAt: 0,
+              tags: [],
+              fields: [held('f-store', 'Store', 'text', 'Acme'), held('f-expires', 'Expires', 'date', '2026-12-31')],
+            },
+          ],
+          total: 1,
+        };
+      },
+    } as unknown as NotesRepo;
+    return { pages, list: collect(repo).get('list_notes')! };
+  }
+
+  it('resolves the name without case and sorts the page and the count by the same definition', async () => {
+    const { pages, list } = listRepo();
+    const result = await list({ limit: 25, notebook: 'coupons', sortField: ' EXPIRES ', order: 'asc' });
+    expect(result.isError).toBeFalsy();
+    expect(pages[0]?.list['sortField']).toBe(expires);
+    expect(pages[0]?.list['order']).toBe('asc');
+    // The count reads its date range off the sort, so it has to be told of the field too.
+    expect(pages[0]?.count?.['sortField']).toBe(expires);
+  });
+
+  it('pages on from the field value of the last row, not from its date', async () => {
+    const { list } = listRepo();
+    // A full page, so there is a cursor to read.
+    const page = answer(await list({ limit: 1, notebook: 'Coupons', sortField: 'Expires' }));
+    const [key, id] = Buffer.from(page.cursor, 'base64url').toString().split('\u001f');
+    expect(Number(key)).toBe(Date.UTC(2026, 11, 31));
+    expect(id).toBe('n1');
+  });
+
+  it('loads the sort field on a compact page without adding it to the rows', async () => {
+    const { pages, list } = listRepo();
+    const page = answer(
+      await list({ limit: 1, compact: true, notebook: 'Coupons', include: ['Store'], sortField: 'Expires' }),
+    );
+    // Without the value the cursor would read "no value" and the next page would skip
+    // every valued note not yet shown.
+    expect(pages[0]?.list['compactFields']).toEqual(['f-store', 'f-expires']);
+    expect(page.notes[0].fields).toEqual({ Store: 'Acme' });
+    expect(Buffer.from(page.cursor, 'base64url').toString().split('\u001f')[0]).not.toBe('');
+  });
+
+  it('does not ask for the value twice when include already names the field', async () => {
+    const { pages, list } = listRepo();
+    await list({ limit: 25, compact: true, notebook: 'Coupons', include: ['Expires'], sortField: 'expires' });
+    expect(pages[0]?.list['compactFields']).toEqual(['f-expires']);
+  });
+
+  it('refuses an unknown name, a missing notebook and the trash, and reads no page for any', async () => {
+    const { pages, list } = listRepo();
+    const unknown = await list({ limit: 25, notebook: 'Coupons', sortField: 'Priority' });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content[0]!.text).toContain('Its fields are: Expires, Store.');
+    const noNotebook = await list({ limit: 25, sortField: 'Expires' });
+    expect(noNotebook.content[0]!.text).toContain('sortField needs a notebook');
+    const trashed = await list({ limit: 25, notebook: 'Coupons', sortField: 'Expires', trashed: true });
+    expect(trashed.isError).toBe(true);
+    expect(trashed.content[0]!.text).toContain('trashed');
+    expect(pages).toHaveLength(0);
+  });
+
+  it('leaves the field out entirely when none is given', async () => {
+    const { pages, list } = listRepo();
+    await list({ limit: 25, notebook: 'Coupons' });
+    expect(pages[0]?.list).not.toHaveProperty('sortField');
+    expect(pages[0]?.count).not.toHaveProperty('sortField');
+  });
+});
+
 describe('list_tags with a notebook or tags', () => {
   function tagsRepo() {
     const calls: Array<{ method: string; arg?: unknown }> = [];
