@@ -47,11 +47,13 @@ const notebookFilter = z
 /**
  * Which date `list_notes` filters on. It follows the sort, but "title" has no date of its
  * own and the trash is always ranged by when a note was trashed, so "whichever date the
- * sort names", which this used to say, was wrong for both.
+ * sort names", which this used to say, was wrong for both. A field sort has none either,
+ * and it wins over `sort`, so "created" beside a `sortField` still ranges the updated date:
+ * said here as well as on `sortField`, for a model that reads only `from`.
  */
 const LIST_DATE_RANGE =
-  'Inclusive (UTC). Filters the created date when sort is "created", otherwise the updated ' +
-  'date; with trashed, the date the note was trashed.';
+  'Inclusive (UTC). Filters the created date when sort is "created" and no sortField is ' +
+  'given, otherwise the updated date; with trashed, the date the note was trashed.';
 
 /**
  * How many notes a page of `list_notes` may carry.
