@@ -210,18 +210,41 @@ export function NotebookNav({
    * held open for views nobody can see is worse than one that closed. So once they have
    * grown they are scrolled to, by the least that shows them and not at all when they
    * already are in sight.
+   *
+   * "Once they have grown" is taken from the growing itself. It was first a timer of the
+   * collapse's length from the tap, but the views start growing only when the router has
+   * committed and the layout has drawn the new notebook, which on a slow phone is well
+   * after the tap: the timer then fired on a box still short, and scrolled to that.
    */
   const entered = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!onNavigate) return;
     const row = e.currentTarget;
-    window.setTimeout(() => {
-      // `Collapse` is the row's next sibling once the notebook is the place. Optional
-      // call: jsdom has no `scrollIntoView`.
+    // Long enough for any route change; past it the views are not coming.
+    const giveUp = performance.now() + 2000;
+    const look = () => {
+      // The drawer was closed, or the rows redrawn, in the meantime.
+      if (!row.isConnected) return;
+      // `Collapse` is the row's next sibling once the notebook is the place.
       const grown = row.nextElementSibling;
-      if (grown?.classList.contains('collapse')) {
-        grown.scrollIntoView?.({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      if (!grown?.classList.contains('collapse')) {
+        if (performance.now() < giveUp) requestAnimationFrame(look);
+        return;
       }
-    }, COLLAPSE_MS + 50);
+      const reduced = prefersReducedMotion();
+      let shown = false;
+      const show = () => {
+        if (shown || !grown.isConnected) return;
+        shown = true;
+        // Optional call: jsdom has no `scrollIntoView`.
+        grown.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      };
+      if (reduced) return show();
+      // The box's own transition, not a row's hover bubbling up through it. The timer is
+      // for a transition that never runs or is cut short, which ends with no event.
+      grown.addEventListener('transitionend', (end) => end.target === grown && show());
+      window.setTimeout(show, COLLAPSE_MS + 100);
+    };
+    requestAnimationFrame(look);
   };
 
   /*
