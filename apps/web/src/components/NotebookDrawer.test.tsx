@@ -101,6 +101,42 @@ describe('NotebookDrawer', () => {
   });
 
   /*
+   * A notebook's views are listed only while it is where you are, so a drawer that closed
+   * on the way in put them four steps from the list. Entering one that has views leaves
+   * the drawer open on them; its row, once current, closes it as any pick does.
+   */
+  describe('a notebook with saved views', () => {
+    const VIEWS = [
+      { id: '11111111-1111-4111-8111-111111111111', notebookId: '1', name: 'Expiring', position: 0, query: { from: '2026-01-01' }, updatedAt: 1 },
+    ];
+
+    it('stays open when the notebook is entered, and still goes there', async () => {
+      const { findByText, onClose, history } = harness({ views: VIEWS });
+      fireEvent.click(await findByText('Coupons'));
+      await waitFor(() => expect(history.location.href).toContain('Coupons'));
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes on the notebook once it is where you are', async () => {
+      const { findByText, onClose } = harness({ views: VIEWS, notebook: 'Coupons' });
+      fireEvent.click(await findByText('Coupons'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+    });
+
+    it('closes on a view', async () => {
+      const { findByText, onClose } = harness({ views: VIEWS, notebook: 'Coupons' });
+      fireEvent.click(await findByText('Expiring'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+    });
+
+    it('closes on a notebook that has none', async () => {
+      const { findByText, onClose } = harness({ views: VIEWS });
+      fireEvent.click(await findByText('Podcast Bookmarks'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+    });
+  });
+
+  /*
    * `current`, not `active`: TanStack Router puts its own `active` class on a `<Link>` whose
    * target matches the route, so a destination on the floor would light up as the current
    * *scope*: Trash permanently, while the trash is open. This is the regression that

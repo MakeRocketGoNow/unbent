@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type ReactNode } from 'react';
+import { Fragment, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { sameName, UNFILED, type NotebookView } from '@unbent/shared';
 import {
@@ -12,9 +12,10 @@ import {
   ViewRowIcon,
 } from './icons.js';
 import type { TagCount } from './TagPicker.js';
-import { Collapse } from './Collapse.js';
+import { Collapse, COLLAPSE_MS } from './Collapse.js';
 import { RollingCount } from './RollingCount.js';
 import { usePersistentState } from '../usePersistentState.js';
+import { prefersReducedMotion } from '../useMediaQuery.js';
 import { rememberedSort } from '../notebook-sort.js';
 import { leavingView, viewSearch } from '../view-address.js';
 
@@ -73,6 +74,7 @@ interface NotebookNavProps {
   /**
    * Called after a scope is picked. The phone's drawer closes itself here, because the
    * list behind it has changed; a surface that is always on screen passes nothing.
+   * Not called for entering a notebook that has saved views: see `entered`.
    */
   onNavigate?: (() => void) | undefined;
   /**
@@ -187,6 +189,63 @@ export function NotebookNav({
 
   /** A place was picked; a drawer closes behind it. */
   const picked = () => onNavigate?.();
+
+  /*
+   * A notebook with saved views was entered from somewhere else. The pick is not
+   * reported, so a drawer stays open over it: the views are listed only under the
+   * notebook you are in, and with the drawer closing on the way in, a view was four
+   * steps from the list (open, notebook, open again, view). Now the notebook's row is
+   * the first tap and the view the second, and whoever wanted the whole notebook taps its
+   * row again, which is by then the current place and closes the drawer as any pick does
+   * (or swipes the drawer away: the list behind it has already changed).
+   *
+   * The cost is that these notebooks take one tap more than the others to reach whole,
+   * and that which notebooks they are is only learned by tapping. Tried against that: the
+   * views of every notebook always listed (a drawer several screens long), and a chevron
+   * on the row (a second target on every row, and an open state per notebook to keep).
+   *
+   * Only where there is a drawer to keep open. On the rail nothing closes either way.
+   *
+   * The views grow in under the row, which may be the last one on screen, and a drawer
+   * held open for views nobody can see is worse than one that closed. So once they have
+   * grown they are scrolled to, by the least that shows them and not at all when they
+   * already are in sight.
+   *
+   * "Once they have grown" is taken from the growing itself. It was first a timer of the
+   * collapse's length from the tap, but the views start growing only when the router has
+   * committed and the layout has drawn the new notebook, which on a slow phone is well
+   * after the tap: the timer then fired on a box still short, and scrolled to that.
+   */
+  const entered = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!onNavigate) return;
+    const row = e.currentTarget;
+    // Long enough for any route change; past it the views are not coming.
+    const giveUp = performance.now() + 2000;
+    const look = () => {
+      // The drawer was closed, or the rows redrawn, in the meantime.
+      if (!row.isConnected) return;
+      // `Collapse` is the row's next sibling once the notebook is the place.
+      const grown = row.nextElementSibling;
+      if (!grown?.classList.contains('collapse')) {
+        if (performance.now() < giveUp) requestAnimationFrame(look);
+        return;
+      }
+      const reduced = prefersReducedMotion();
+      let shown = false;
+      const show = () => {
+        if (shown || !grown.isConnected) return;
+        shown = true;
+        // Optional call: jsdom has no `scrollIntoView`.
+        grown.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      };
+      if (reduced) return show();
+      // The box's own transition, not a row's hover bubbling up through it. The timer is
+      // for a transition that never runs or is cut short, which ends with no event.
+      grown.addEventListener('transitionend', (end) => end.target === grown && show());
+      window.setTimeout(show, COLLAPSE_MS + 100);
+    };
+    requestAnimationFrame(look);
+  };
 
   /*
    * All notes means no notebook *and* no tags: the unnarrowed list, not merely unfiled.
@@ -340,7 +399,7 @@ export function NotebookNav({
                 // A name can be longer than the column; the row ellipsises it and the
                 // tooltip carries the rest, the way `.overflow-label` does for an address.
                 title={nb.name}
-                onClick={picked}
+                onClick={nbViews.length > 0 && !inside ? entered : picked}
               >
                 <NotebookGlyph emoji={nb.emoji} />
                 <span className="drawer-item-label">{nb.name}</span>
