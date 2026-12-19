@@ -155,14 +155,23 @@ class ShareActivity : ComponentActivity() {
          * here, and the share went out as the account. This sheet stays under the sign-in
          * screen in its task, so its scope outlives the sign-in, and a Minor answer signs
          * out and puts up the blocked screen. Save waits for it (see [save]), since Save
-         * closes this sheet and would cancel the check the same way. Only on the change,
-         * never for a share made while already signed in, which no other sheet asks for
-         * either.
+         * closes this sheet and would cancel the check the same way.
+         *
+         * Closing the sheet before Play answers cancels that job too, and used to leave
+         * the cookie in place with nothing recorded. The next share then looked already
+         * signed in and skipped Play entirely. [Prefs.ageCheckPending] remembers that
+         * unanswered check, including when sign-in stored the cookie and this sheet never
+         * resumed (the task was swiped away). A share that was already signed in, with
+         * Play having answered since, still does not ask.
          *
          * A sheet the system destroyed while sign-in was in front comes back through
          * `onCreate` with the signed-out state it saved, so this still sees the change.
          */
-        if (now && !signedIn) recheck = checkAgeInBackground { gateFor(this) }
+        val pending = Prefs(this).ageCheckPending
+        if (now && !signedIn) Prefs(this).ageCheckPending = true
+        if (now && (!signedIn || pending) && recheck?.isActive != true) {
+            recheck = checkAgeInBackground { gateFor(this) }
+        }
         signedIn = now
     }
 
@@ -179,6 +188,9 @@ class ShareActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun save(typed: String, notebook: String?, tags: List<String>) {
         if (waitingToSave) return
+        if (Prefs(this).ageCheckPending && recheck?.isActive != true) {
+            recheck = checkAgeInBackground { gateFor(this) }
+        }
         val pending = recheck
         if (pending == null || !pending.isActive) return saveNow(typed, notebook, tags)
         waitingToSave = true

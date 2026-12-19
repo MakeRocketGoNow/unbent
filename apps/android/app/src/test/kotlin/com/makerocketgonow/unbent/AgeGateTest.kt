@@ -315,6 +315,55 @@ class AgeGateTest {
         val prefs = Prefs(controller.get())
         assertFalse(prefs.ageBlocked)
         assertNotNull(prefs.session)
+        assertFalse(prefs.ageCheckPending)
+    }
+
+    @Test
+    fun `cancelling a share after sign-in still asks Play on the next share`() {
+        // Closing the sheet cancels the re-check on its lifecycleScope. The cookie is
+        // already stored, and a later share made while signed in used not to ask Play,
+        // so a Minor answer never recorded.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val first = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        first.pause()
+        assertTrue(Prefs(first.get()).keepSession(SessionCookie("session", "token")))
+        first.resume()
+        // Do not idle(): Play has not answered. Destroying the sheet is Cancel.
+        first.pause().destroy()
+        val afterCancel = Prefs(first.get())
+        assertTrue(afterCancel.ageCheckPending)
+        assertFalse(afterCancel.ageBlocked)
+        assertNotNull(afterCancel.session)
+
+        val second = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        second.pause().resume()
+        idle()
+        val prefs = Prefs(second.get())
+        assertTrue(prefs.ageBlocked)
+        assertNull(prefs.session)
+        assertFalse(prefs.ageCheckPending)
+        assertTrue(second.get().isFinishing)
+        assertEquals(AgeBlockedActivity::class.java.name, shadowOf(second.get()).nextStartedActivity?.component?.className)
+    }
+
+    @Test
+    fun `a share after a sign-in whose sheet never resumed still asks Play`() {
+        // Sign-in writes the cookie and finishes; if the share task is gone before it
+        // can resume (swiped away), nothing but this flag is left to ask again.
+        ShareActivity.gateFor = { AgeGate(fake(result = range(13, 15))) }
+        val seed = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        assertTrue(Prefs(seed).keepSession(SessionCookie("session", "token")))
+        Prefs(seed).ageCheckPending = true
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com")
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        controller.pause().resume()
+        idle()
+        val prefs = Prefs(controller.get())
+        assertTrue(prefs.ageBlocked)
+        assertNull(prefs.session)
+        assertTrue(controller.get().isFinishing)
+        assertEquals(AgeBlockedActivity::class.java.name, shadowOf(controller.get()).nextStartedActivity?.component?.className)
     }
 
     @After
