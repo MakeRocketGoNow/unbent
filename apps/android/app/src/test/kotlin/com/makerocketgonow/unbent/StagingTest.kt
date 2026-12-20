@@ -140,6 +140,22 @@ class StagingTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test
+    fun `a directory that already holds the copy is read back, ignoring sidecars`() {
+        val dir = temp.newFolder("job")
+        File(dir, "receipt.pdf").writeText("pdf-bytes")
+        File(dir, ".note-id").writeText("not a shared file")
+        val loaded = Staging.loadStaged(dir)!!
+        assertEquals(listOf("receipt.pdf"), loaded.map { it.filename })
+        assertEquals("application/pdf", loaded.single().contentType)
+        assertEquals("pdf-bytes", loaded.single().file.readText())
+    }
+
+    @Test
+    fun `an empty job directory is not treated as a finished copy`() {
+        assertEquals(null, Staging.loadStaged(temp.newFolder("empty")))
+    }
+
+    @Test
     fun `a new capture is staged outside the cache`() {
         val root = temp.newFolder("no_backup")
         val cache = temp.newFolder("cache")
