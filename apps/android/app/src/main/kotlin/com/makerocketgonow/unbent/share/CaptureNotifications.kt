@@ -150,9 +150,9 @@ object CaptureNotifications {
     }
 
     /**
-     * [kept] for a capture that is still on the phone and goes when someone signs in (one
-     * the plan had refused), which must not be told to share again; every other capture
-     * has been cleared by the time this is posted.
+     * [kept] for a capture that is still on the phone and goes when someone signs in
+     * (one the plan had refused, or one whose session lapsed before it landed), which
+     * must not be told to share again.
      */
     fun signInNeeded(context: Context, jobId: String, title: String, kept: Boolean = false) {
         post(

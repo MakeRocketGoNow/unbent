@@ -248,18 +248,24 @@ object Staging {
      * opened again, or kept for an account that never came back. Sweeping at thirty
      * days deleted a capture as its owner shared something new, moments before the
      * resend that sharing starts. Its notification says it is kept.
-     * Those are returned as they go (the input [CaptureResume.keepRefused] was given), so
-     * the caller can say that what was kept no longer is; the rest go silently, since
-     * nobody was told anything about them. The iOS app's sweep makes the same split.
+     * Those are returned as they go (the input [CaptureResume.keepRefused] or
+     * [CaptureResume.keepForSignIn] was given), so the caller can say that what was
+     * kept no longer is; the rest go silently, since nobody was told anything about
+     * them. The iOS app's sweep makes the same split.
      */
     internal fun sweepAbandoned(root: File, now: Long): List<ByteArray> {
         val promised = mutableListOf<ByteArray>()
         for (dir in root.listFiles().orEmpty()) {
             if (!dir.isDirectory) continue
             val touched = (dir.listFiles().orEmpty().map { it.lastModified() } + dir.lastModified()).max()
-            val kept = if (CaptureResume.wasRefused(dir)) REFUSED_MS else ABANDONED_MS
+            // A capture waiting for a sign-in was also promised: its notice says it
+            // will finish, so the three-day sweep that takes a forgotten job would
+            // delete it as they signed in. It uses the refused window, and is handed
+            // back the same way so the notice can be told it is no longer kept.
+            val promisedJob = CaptureResume.refusedJob(dir) ?: CaptureResume.waitingForSignIn(dir)
+            val kept = if (promisedJob != null) REFUSED_MS else ABANDONED_MS
             if (now - touched <= kept) continue
-            CaptureResume.refusedJob(dir)?.let(promised::add)
+            promisedJob?.let(promised::add)
             dir.deleteRecursively()
         }
         return promised

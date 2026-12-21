@@ -109,9 +109,10 @@ object CaptureWork {
         val app = context.applicationContext
         thread {
             val prefs = Prefs(app)
-            // Signed out, the worker waits five minutes for a sign-in and then clears
-            // the capture and says to share again: right for a share just made, and the
-            // loss of one the person was told is kept. It stays for the next sign-in.
+            // Signed out, a worker that ran would wait five minutes for a sign-in nobody
+            // is making. These stay on disk (`CaptureResume.keepForSignIn`, the refused
+            // marker) and go once someone is signed in; starting them now only spends
+            // that wait.
             if (!prefs.isSignedIn) return@thread
             val now = System.currentTimeMillis()
             val waiting = Staging.jobDirs(app).mapNotNull { dir ->
@@ -149,6 +150,17 @@ object CaptureWork {
                     one.waitMs,
                     hurry = one.record.refusal in roomFor,
                 )
+            }
+            // A share whose session lapsed, or whose sign-in took longer than the
+            // worker waits: the files are still here, and there is no refusal to
+            // space out. Not marked [UploadWorker.KEY_RESUMED]: that flag means a
+            // refused capture, and without the marker the worker would treat this
+            // as a finished job and do nothing.
+            for (dir in Staging.jobDirs(app)) {
+                val job = CaptureResume.waitingForSignIn(dir) ?: continue
+                CaptureResume.touch(dir)
+                val input = runCatching { Data.fromByteArray(job) }.getOrNull() ?: continue
+                enqueue(app, input)
             }
         }
     }

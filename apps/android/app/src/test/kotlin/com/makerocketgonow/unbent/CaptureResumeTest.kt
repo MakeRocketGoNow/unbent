@@ -28,6 +28,7 @@ class CaptureResumeTest {
     @Test
     fun `a directory with no sidecar has no note yet`() {
         assertNull(CaptureResume.readNoteId(temp.root))
+        assertNull(CaptureResume.waitingForSignIn(temp.root))
     }
 
     @Test
@@ -135,6 +136,35 @@ class CaptureResumeTest {
         val later = first.copy(at = 39 * day, count = 12)
         assertFalse(later.expired(39 * day))
         assertTrue(later.copy(at = 41 * day).expired(41 * day))
+    }
+
+    @Test
+    fun `a capture whose session is gone keeps its input without a plan refusal`() {
+        val dir = temp.newFolder("waiting")
+        val input = byteArrayOf(4, 5, 6)
+        CaptureResume.writeNoteId(dir, "note-1")
+        CaptureResume.keepForSignIn(dir, input)
+
+        assertFalse(CaptureResume.wasRefused(dir))
+        assertNull(CaptureResume.refusedJob(dir))
+        assertArrayEquals(input, CaptureResume.waitingForSignIn(dir))
+        // The note that already exists is found again after the sign-in.
+        assertEquals("note-1", CaptureResume.readNoteId(dir))
+    }
+
+    @Test
+    fun `a refused capture is not also one waiting only for a sign-in`() {
+        val dir = temp.newFolder("refused")
+        val input = byteArrayOf(7, 8, 9)
+        CaptureResume.keepRefused(
+            dir,
+            input,
+            KeptCapture(CaptureRefusal.PLAN_ENDED.name, "https://notes.example.com"),
+        )
+        // The same `.job` would otherwise be enqueued twice: once as refused, once as
+        // waiting, and the waiting one is not marked resumed so it would make a second note.
+        assertNull(CaptureResume.waitingForSignIn(dir))
+        assertArrayEquals(input, CaptureResume.refusedJob(dir))
     }
 
     @Test
