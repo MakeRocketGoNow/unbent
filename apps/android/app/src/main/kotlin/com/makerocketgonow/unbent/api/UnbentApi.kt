@@ -230,7 +230,7 @@ class UnbentApi(
             .url(url)
             .auth()
             // Percent-encoded because a header may not carry non-ASCII, and filenames do.
-            .header("X-Filename", URLEncoder.encode(filename, "UTF-8"))
+            .header("X-Filename", encodeFilenameHeader(filename))
             .put(file.asRequestBody(contentType.toMediaTypeOrNull()))
             .build()
 
@@ -242,6 +242,19 @@ class UnbentApi(
 
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
+
+        /**
+         * Percent-encode a filename for `X-Filename`. The server undoes it with
+         * `decodeURIComponent`.
+         *
+         * `URLEncoder.encode` was here first. That is form encoding, which writes a space
+         * as `+`, and the server then stored `Report+(final)+v2.pdf` for a share named
+         * `Report (final) v2.pdf`. A retry skipped by the staged name, missed, and
+         * `link=1` appended a second copy. A space is `%20`, as JavaScript's
+         * `encodeURIComponent` and iOS's `CaptureRequests.upload` already send.
+         */
+        fun encodeFilenameHeader(filename: String): String =
+            URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
 
         /**
          * Generous write timeout: an upload is a single large PUT over a phone radio, and
