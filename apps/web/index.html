@@ -9,7 +9,8 @@
     <!-- The theme, before anything paints: Settings › Appearance's choice, or the device's.
          Inline and synchronous on purpose, since the app's own script runs after the first
          frame and a dark reader would see white first. `src/theme.ts` keeps it current
-         after that and reads the same key with the same rules. -->
+         after that and reads the same key with the same rules. `skins` is its `SKINS`:
+         each skin and the theme it is laid over, written to `data-skin` beside the theme. -->
     <script>
       (function () {
         var choice = null;
@@ -18,8 +19,12 @@
         if (location.pathname !== '/turnstile') {
           try { choice = localStorage.getItem('unbent.theme'); } catch (e) {}
         }
+        var skins = { 'cyberpunk-christmas': 'dark' };
+        var skin = choice !== null && Object.prototype.hasOwnProperty.call(skins, choice) ? choice : null;
+        if (skin) choice = skins[skin];
         var dark = choice === 'dark' || (choice !== 'light' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        if (skin) document.documentElement.setAttribute('data-skin', skin);
       })();
     </script>
     <!-- What the whole app shows until a page says otherwise: `src/page-meta.ts` rewrites

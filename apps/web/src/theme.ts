@@ -25,9 +25,32 @@ import { useSyncExternalStore } from 'react';
  *
  * Per device, not per account: it is what the screen is like (a desk lamp, a phone at
  * night), and the device's own setting is per device too.
+ *
+ * A skin is a fourth kind of answer: a palette laid over one of the two themes, named
+ * here in `SKINS` with the theme it sits on. Choosing one writes that theme to
+ * `data-theme` as ever and the skin's name to `data-skin` beside it. The stylesheet has
+ * the skin's tokens beside the themes' and its own rules, all under `[data-skin]`, at
+ * the end (see "Skins" there). The theme stays a question with two answers
+ * on purpose. Every `[data-theme='dark']` rule in the stylesheet, and every picture and
+ * video picked by `useTheme`, was written against two; a skin that was a third value of
+ * `data-theme` would have to be added to each of them, and again for the next skin. This
+ * way a new skin is an entry here, an entry in `index.html`'s copy, and its own part of
+ * the stylesheet. A skin does not follow the device: it is drawn for one ground, and a neon
+ * palette on a light page is a different design, not this one inverted.
  */
-export type ThemeChoice = 'auto' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
+
+/** Each skin, the theme it is laid over, and its name on its tile in Settings. */
+export const SKINS = {
+  'cyberpunk-christmas': { base: 'dark', label: 'Neon Noel' },
+} as const satisfies Record<string, { base: Theme; label: string }>;
+
+export type Skin = keyof typeof SKINS;
+export type ThemeChoice = 'auto' | 'light' | 'dark' | Skin;
+
+function isSkin(value: string | null): value is Skin {
+  return value !== null && Object.hasOwn(SKINS, value);
+}
 
 /**
  * The localStorage key, under `usePersistentState`'s prefix but a bare word rather than
@@ -41,7 +64,7 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 export function readChoice(): ThemeChoice {
   try {
     const raw = localStorage.getItem(THEME_KEY);
-    return raw === 'light' || raw === 'dark' ? raw : 'auto';
+    return raw === 'light' || raw === 'dark' || isSkin(raw) ? raw : 'auto';
   } catch {
     // Storage can be disabled entirely; the device's own setting is the safe answer.
     return 'auto';
@@ -52,9 +75,15 @@ function deviceTheme(): Theme {
   return typeof window !== 'undefined' && window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light';
 }
 
-/** The theme a choice draws, on this device now. */
+/** The theme a choice draws, on this device now: a skin's is the one it is laid over. */
 export function resolveTheme(choice: ThemeChoice): Theme {
-  return choice === 'auto' ? deviceTheme() : choice;
+  if (choice === 'auto') return deviceTheme();
+  return isSkin(choice) ? SKINS[choice].base : choice;
+}
+
+/** The skin a choice draws over its theme, if it is one. */
+export function resolveSkin(choice: ThemeChoice): Skin | null {
+  return isSkin(choice) ? choice : null;
 }
 
 const listeners = new Set<() => void>();
@@ -63,12 +92,16 @@ const listeners = new Set<() => void>();
 let fallback: ThemeChoice | null = null;
 
 function apply(): void {
-  document.documentElement.dataset.theme = resolveTheme(currentChoice());
+  const choice = currentChoice();
+  const skin = resolveSkin(choice);
+  document.documentElement.dataset.theme = resolveTheme(choice);
+  if (skin) document.documentElement.dataset.skin = skin;
+  else delete document.documentElement.dataset.skin;
   for (const listener of listeners) listener();
 }
 
 /**
- * Keeps `<html data-theme>` true to the choice and the device from here on: the device
+ * Keeps `<html data-theme>` and `data-skin` true to the choice and the device from here on: the device
  * switching while Auto is chosen, and the choice changing in another tab of this app
  * (a `storage` event, which a tab never hears for its own writes). Called once, at start.
  */
@@ -152,7 +185,7 @@ export function useDarkSourceMedia(): string {
     () => {
       const choice = currentChoice();
       if (choice === 'auto') return DARK_QUERY;
-      return choice === 'dark' ? 'all' : 'not all';
+      return resolveTheme(choice) === 'dark' ? 'all' : 'not all';
     },
     () => DARK_QUERY,
   );

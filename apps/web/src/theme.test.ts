@@ -4,9 +4,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, renderHook } from '@testing-library/react';
 import {
+  SKINS,
   THEME_KEY,
   installTheme,
   readChoice,
+  resolveSkin,
   resolveTheme,
   setThemeChoice,
   useDarkSourceMedia,
@@ -29,6 +31,7 @@ describe('theme', () => {
     localStorage.clear();
     deviceDark = false;
     delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.skin;
   });
   afterEach(() => localStorage.clear());
 
@@ -75,16 +78,17 @@ describe('theme', () => {
     const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../index.html'), 'utf8');
     const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
     expect(script).toContain(`'${THEME_KEY}'`);
-    for (const stored of [null, 'light', 'dark', 'nonsense']) {
+    for (const stored of [null, 'light', 'dark', 'nonsense', 'toString', ...Object.keys(SKINS)]) {
       for (const dark of [false, true]) {
         deviceDark = dark;
         if (stored === null) localStorage.removeItem(THEME_KEY);
         else localStorage.setItem(THEME_KEY, stored);
         delete document.documentElement.dataset.theme;
+        delete document.documentElement.dataset.skin;
         new Function(script!)();
-        expect(document.documentElement.dataset.theme, `${stored} on a ${dark ? 'dark' : 'light'} device`).toBe(
-          resolveTheme(readChoice()),
-        );
+        const where = `${stored} on a ${dark ? 'dark' : 'light'} device`;
+        expect(document.documentElement.dataset.theme, where).toBe(resolveTheme(readChoice()));
+        expect(document.documentElement.dataset.skin ?? null, where).toBe(resolveSkin(readChoice()));
       }
     }
   });
@@ -96,6 +100,31 @@ describe('theme', () => {
   it('keeps the stylesheet free of colour-scheme media queries', () => {
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
     expect(css).not.toMatch(/@media[^{]*prefers-color-scheme/);
+  });
+
+  /**
+   * A skin is tokens over a theme, never a third theme: the theme's attribute still says
+   * light or dark, which is what every dark rule and every themed picture reads.
+   */
+  it('draws a skin over its theme, and takes it off again', () => {
+    deviceDark = false;
+    for (const [skin, { base }] of Object.entries(SKINS)) {
+      setThemeChoice(skin as keyof typeof SKINS);
+      expect(localStorage.getItem(THEME_KEY)).toBe(skin);
+      expect(document.documentElement.dataset.theme).toBe(base);
+      expect(document.documentElement.dataset.skin).toBe(skin);
+    }
+    setThemeChoice('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.skin).toBeUndefined();
+  });
+
+  /** A block of tokens nothing selects, or a skin with none, is a tile that draws Dark. */
+  it('has a block of tokens in the stylesheet for every skin, on the page and on its tile', () => {
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
+    for (const skin of Object.keys(SKINS)) {
+      expect(css).toContain(`:root[data-skin='${skin}'],\n.theme-mini[data-skin='${skin}'] {`);
+    }
   });
 
   /** A choice made in another tab reaches this one through the `storage` event alone. */
