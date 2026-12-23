@@ -41,7 +41,7 @@
     "diff": "^9.0.0",
     "downshift": "^9.5.0",
     "frimousse": "^0.4.0",
-    "hono": "^4.13.23",
+    "hono": "^4.13.26",
     "lucide-react": "^1.86.0",
     "pdfjs-dist": "^6.5.438",
     "posthog-js": "^1.456.7",
