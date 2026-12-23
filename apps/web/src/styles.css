@@ -13231,16 +13231,29 @@ html.host-ios .viewer {
 }
 
 /*
-   The two buttons a screen has one of: lit tubes. Dark ink on both neons, which is
-   `--bg` on a fill as it is in every theme. After the dark theme's rule that flattens a
-   primary button's shadow, which has this one's specificity.
+   A primary button is a lit tube in the accent alone, as the chosen tab beside it is, so
+   what is lit cyan is what you press. Dark ink, which is `--bg` on a fill as it is in
+   every theme. After the dark theme's rule that flattens a primary button's shadow,
+   which has this one's specificity.
 */
-[data-skin='cyberpunk-christmas'] .btn-primary:not(.btn-danger):not(.btn-neutral),
+[data-skin='cyberpunk-christmas'] .btn-primary:not(.btn-danger):not(.btn-neutral) {
+  box-shadow:
+    0 0 0.8rem color-mix(in srgb, var(--accent) 50%, transparent),
+    0 0 2rem color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/*
+   New, in the list's head and as the phone's round button, is the one that runs pink to
+   cyan as the titles do. Every primary button did at first, and it was too much of it;
+   New in plain cyan was then one more cyan thing beside the current place and the
+   avatar. It is the button a screen of notes is for, so it has the gradient to itself.
+
+   From the border's outer edge, not the padding's. A background starts at the padding
+   box and repeats outward, so under a transparent border the left edge showed the
+   gradient's far end, a cyan sliver on the pink side, and the right edge the reverse.
+*/
+[data-skin='cyberpunk-christmas'] .list-head-make .btn-primary:not(.btn-danger):not(.btn-neutral),
 [data-skin='cyberpunk-christmas'] .fab {
-  color: var(--bg);
-  /* From the border's outer edge, not the padding's. A background starts at the padding
-     box and repeats outward, so under a transparent border the left edge showed the
-     gradient's far end, a cyan sliver on the pink side, and the right edge the reverse. */
   background: linear-gradient(100deg, var(--neon), var(--accent)) border-box;
   border-color: transparent;
   box-shadow:
