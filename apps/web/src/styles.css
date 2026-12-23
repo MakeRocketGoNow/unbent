@@ -160,6 +160,57 @@ input[type='radio'] {
   color-scheme: dark;
 }
 
+/*
+   Skins: a look laid over one of the two themes, chosen in Settings › Appearance like a
+   theme and named in `SKINS` in `theme.ts`, which says which theme each sits on. `<html>`
+   carries the skin's name in `data-skin` beside `data-theme`, so the theme under it still
+   answers every `[data-theme='dark']` rule in this file.
+
+   A skin is two things. Here, its tokens: after both themes because the block has their
+   specificity and has to win, and naming `.theme-mini` as they do so its tile draws from
+   it. And at the end of this file, the rules that are its own (a glow, a border, the
+   page's ground), every one under `[data-skin]`. Nothing between here and there knows a
+   skin exists. That was chosen over threading new tokens (a glow, a radius) through the
+   rules above: a token each rule has to read is a cost every theme pays for one skin's
+   look, and a skin wants to restyle a different handful of things each time. The price
+   is that a skin's rules name the app's classes, so a renamed class drops its glow
+   without failing anything.
+
+   What a skin must restate among the tokens is what its theme derived from a colour it
+   could not read: the select's chevron, which has `--muted` written into an image.
+
+   Cyberpunk Christmas, over dark: a city street at night in the snow, lit by signs. A
+   navy ground, ice-blue ink, and two neons, cyan and hot pink. Cyan is the accent, the
+   one that carries meaning (a link, a chosen thing, a checked box); pink is `--neon`,
+   decoration only, and never the ink of anything that has to be read as an action. That
+   split is what keeps `--bad`, a warm red, from being mistaken for the skin's own pink.
+   The ten tints are the same hues in the same order, pushed to sign colours.
+*/
+:root[data-skin='cyberpunk-christmas'],
+.theme-mini[data-skin='cyberpunk-christmas'] {
+  --bg: #070a1a;
+  --fg: #e8f3ff;
+  --muted: #8fa6cf;
+  --border: #283266;
+  --good: #3dffb0;
+  --bad: #ff5d5d;
+  --accent: #35e4ff;
+  --neon: #ff3ec8;
+  --tint-0: #ff4d6a;
+  --tint-1: #ff8a3d;
+  --tint-2: #ffd23d;
+  --tint-3: #5dff7a;
+  --tint-4: #2effd5;
+  --tint-5: #3d9bff;
+  --tint-6: #a56bff;
+  --tint-7: #ff3ec8;
+  --tint-8: #c98a5a;
+  --tint-9: #8fa6cf;
+  --tint-wash: 20%;
+  --tint-ink: 85%;
+  --select-chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238fa6cf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+}
+
 * {
   box-sizing: border-box;
 }
@@ -6903,12 +6954,15 @@ select.note-field-input[data-filled]:hover:not(:disabled) {
 .offline-kept-row > .confirm { flex: 1 0 100%; margin: 0.25rem 0 0.5rem; }
 
 /*
-   Settings › Appearance: three tiles, each the app drawn small in its theme.
+   Settings › Appearance: a tile for each theme and each skin, the app drawn small in it.
 
-   One row at every width, phone included: three tiles fit a 320px screen at a little
-   under 6rem each, and a column of three pictures would push the explanation under them
-   off the first screen for no gain. Each grows to a cap so a desktop's wide panel does not
-   turn them into banners.
+   Three to a row on a phone: three tiles fit a 320px screen at a little under 6rem each,
+   and a column of pictures would push the explanation under them off the first screen
+   for no gain. A fourth tile's word does not fit at a quarter of that width, so the skins
+   wrap to a row of their own there, and sit on the themes' row where a wider panel has
+   room. Each tile is a third of the row up to a cap, so a desktop's wide panel does not
+   turn them into banners, and does not grow past that: a tile alone on the last row
+   would otherwise be drawn wider than the ones above it.
 
    The radio stays drawn, beside its word, under the picture. The picture is the hit area
    (the whole tile is the label) but a round button is what says "pick one of these"
@@ -6918,6 +6972,7 @@ select.note-field-input[data-filled]:hover:not(:disabled) {
 */
 .theme-choices {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   width: 100%;
   margin: 0;
@@ -6927,7 +6982,7 @@ select.note-field-input[data-filled]:hover:not(:disabled) {
 }
 
 .theme-choice {
-  flex: 1 1 0;
+  flex: 0 1 calc((100% - 1.5rem) / 3);
   min-width: 0;
   max-width: 9.5rem;
   display: flex;
@@ -12956,3 +13011,299 @@ html.host-ios .viewer {
   border-radius: 0.4rem;
 }
 .panel .operator-command code { padding: 0; background: none; }
+
+/*
+   Cyberpunk Christmas: the rules that are the skin's own. Its tokens, and why a skin's
+   rules live apart from everything else, are with the two themes at the top of this file.
+
+   The look is a sign-lit street: the light comes from the things you can press and the
+   words that name where you are, and everything else is dark and quiet so they read as
+   lit. So the glow goes on what appears once on a screen (the page's title, the primary
+   button, the new-note button, the chosen row) and not on what repeats down a list,
+   which would be forty signs in a column.
+
+   Nothing here moves. Falling snow was the obvious thing and is exactly what the app
+   does not do: nothing moves that the person did not move, and a notes list is read for
+   minutes at a time.
+*/
+
+/*
+   The ground: haze from two signs out of frame, pink low on the left and cyan high on the
+   right, with a still fall of snow over it. The haze is barely there on purpose. At four
+   times this it looked the part in a screenshot and was wrong to use: a row's wash is
+   mixed to be read against `--bg`, and over a pink corner it went to mud, so the bottom
+   of every list was a different app from the top. The light belongs to the things on
+   the page; the ground only has to not be flat. On a fixed layer of its own rather than
+   `background-attachment: fixed` on the body, which iOS draws by repainting the page as
+   it scrolls. Under the page (`z-index: -1` sits over the canvas the body's colour paints
+   on, and under everything in it), so every surface that fills itself with `--bg`
+   (a menu, a sheet, a sticky head) simply covers it.
+*/
+[data-skin='cyberpunk-christmas'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgb(255 255 255 / 0.55) 50%, transparent 51%),
+    radial-gradient(1px 1px at 37% 64%, rgb(255 255 255 / 0.4) 50%, transparent 51%),
+    radial-gradient(2px 2px at 58% 31%, rgb(255 255 255 / 0.3) 50%, transparent 51%),
+    radial-gradient(1px 1px at 81% 77%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 92% 9%, rgb(255 255 255 / 0.35) 50%, transparent 51%),
+    radial-gradient(1px 1px at 24% 91%, rgb(255 255 255 / 0.3) 50%, transparent 51%),
+    radial-gradient(64rem 40rem at 108% -12%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%),
+    radial-gradient(56rem 38rem at -12% 110%, color-mix(in srgb, var(--neon) 10%, transparent), transparent 70%),
+    var(--bg);
+  background-size:
+    19rem 17rem, 23rem 29rem, 31rem 23rem, 17rem 19rem, 29rem 31rem, 13rem 23rem,
+    auto, auto, auto;
+}
+
+[data-skin='cyberpunk-christmas'] ::selection {
+  color: #fff;
+  background: color-mix(in srgb, var(--neon) 55%, transparent);
+}
+
+/*
+   The words that say where you are, as a sign: pink running to cyan, with the pink's
+   glow behind. The glow is a `drop-shadow` filter because the letters are the
+   background showing through transparent ink, and a `text-shadow` would be drawn
+   through them.
+*/
+[data-skin='cyberpunk-christmas'] .list-title h2,
+[data-skin='cyberpunk-christmas'] .settings-head h2,
+[data-skin='cyberpunk-christmas'] .panel-head h2 {
+  width: fit-content;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: transparent;
+  background: linear-gradient(95deg, var(--neon), #b98cff 45%, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--neon) 75%, transparent));
+}
+
+/*
+   A note's own title is the same sign, in the case it was typed in: it is a text field,
+   and a field that shouts back what you type is a different thing from a label. No glow,
+   since a field clips a shadow at its own box and draws a lit rectangle, not lit words.
+*/
+[data-skin='cyberpunk-christmas'] .title-input {
+  color: transparent;
+  caret-color: var(--accent);
+  background: linear-gradient(95deg, var(--neon), #b98cff 45%, var(--accent)) left / min(100%, 32rem) 100% no-repeat, var(--accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-skin='cyberpunk-christmas'] .title-input::placeholder {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+}
+
+/* A heading inside a note, written or read: pink tube lettering, lit from behind. */
+[data-skin='cyberpunk-christmas'] :is(.cm-md-h1, .cm-md-h2, .cm-md-h3),
+[data-skin='cyberpunk-christmas'] .preview :is(h1, h2, h3) {
+  color: color-mix(in srgb, var(--neon) 70%, white);
+  text-shadow:
+    0 0 0.35em color-mix(in srgb, var(--neon) 80%, transparent),
+    0 0 1.2em color-mix(in srgb, var(--neon) 45%, transparent);
+}
+
+/*
+   The bars that stay put while the page scrolls under them (a note's head, the editor's
+   toolbar) are smoked glass, so the haze and the page show through blurred. In the
+   themes they are filled with `--bg`, which here would cut a flat rectangle out of the
+   ground. Their rule to the page is the sign's own line, pink to cyan.
+*/
+[data-skin='cyberpunk-christmas'] .workspace-head,
+[data-skin='cyberpunk-christmas'] .editor-toolbar.docked {
+  background: color-mix(in srgb, var(--bg) 38%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-image: linear-gradient(90deg, var(--neon), var(--accent) 60%, transparent) 1;
+}
+
+[data-skin='cyberpunk-christmas'] .settings-nav,
+[data-skin='cyberpunk-christmas'] .fields-inline {
+  border-image: linear-gradient(90deg, var(--neon), var(--accent) 60%, transparent) 1;
+}
+
+/*
+   The drawer and the desktop's rail: the current place is lit cyan with a tube down its
+   edge, as the chosen row of the list is, and a place under the pointer shows a pink one.
+   The wordmark is the street's biggest sign. The drawer's open edge glows onto the page
+   it covers; the rail has no shadow to cast, being part of the page, so its edge is the
+   sign's line.
+*/
+[data-skin='cyberpunk-christmas'] .drawer-item:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--neon) 24%, transparent), transparent 85%);
+  box-shadow: inset 2px 0 0 var(--neon);
+}
+
+/*
+   Where the hover is one pill that glides from row to row (see "The hover tint glides"),
+   the pink wash and its tube are the pill's, not the row's. Drawn on the row they
+   appeared at once on the row the pointer reached while the pill was still on its way
+   there: the edge arrived before the light it belongs to. Under the same conditions as
+   the pill, so a browser or a touch screen without it keeps the row's own hover above.
+*/
+@media (hover: hover) {
+  @supports (anchor-name: --a) {
+    [data-skin='cyberpunk-christmas'] :is(.drawer-list, .drawer-foot) .drawer-item:not(.current):hover {
+      background: none;
+      box-shadow: none;
+    }
+
+    [data-skin='cyberpunk-christmas'] :is(.drawer-list, .drawer-foot)::before {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--neon) 24%, transparent), transparent 85%);
+      box-shadow: inset 2px 0 0 var(--neon);
+    }
+  }
+}
+
+/* No glow on the current row's words: its label clips to its own box for the ellipsis,
+   and a clipped shadow is a lit rectangle behind the word. The icon carries the light. */
+[data-skin='cyberpunk-christmas'] .drawer-item.current {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 90%);
+  box-shadow: inset 2px 0 0 var(--accent), inset 0.6rem 0 0.9rem -0.6rem var(--accent);
+}
+
+[data-skin='cyberpunk-christmas'] .drawer-item.current svg {
+  color: var(--accent);
+  filter: drop-shadow(0 0 0.3rem var(--accent));
+}
+
+[data-skin='cyberpunk-christmas'] .rail-wordmark,
+[data-skin='cyberpunk-christmas'] .sheet-side .sheet-head h2 {
+  width: fit-content;
+  color: transparent;
+  background: linear-gradient(95deg, var(--neon), #b98cff 45%, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--neon) 75%, transparent));
+}
+
+[data-skin='cyberpunk-christmas'] .rail-wordmark a { color: inherit; }
+
+[data-skin='cyberpunk-christmas'] .drawer-rule {
+  border-color: transparent;
+  border-image: linear-gradient(90deg, var(--neon), var(--accent) 60%, transparent) 1;
+}
+
+[data-skin='cyberpunk-christmas'] .sheet-side {
+  box-shadow:
+    1px 0 0 color-mix(in srgb, var(--neon) 70%, transparent),
+    0 0 3rem color-mix(in srgb, var(--neon) 30%, transparent),
+    0 0 6rem color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/*
+   A menu, and a sheet that is not the drawer: a lit box. A cyan edge with pink further
+   out, the two signs' light meeting. A menu's row lights pink under the pointer and the
+   chosen one glows in its own cyan.
+*/
+[data-skin='cyberpunk-christmas'] .overflow-list,
+[data-skin='cyberpunk-christmas'] .sheet:not(.sheet-side) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow:
+    0 0 0.9rem color-mix(in srgb, var(--accent) 35%, transparent),
+    0 0 2.6rem color-mix(in srgb, var(--neon) 28%, transparent);
+}
+
+[data-skin='cyberpunk-christmas'] .overflow-item:hover:not(:disabled) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--neon) 20%, transparent), transparent);
+  box-shadow: inset 2px 0 0 var(--neon);
+}
+
+[data-skin='cyberpunk-christmas'] .overflow-item.selected {
+  text-shadow: 0 0 0.8em color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* An icon lights under the pointer, and stays lit while it is on. */
+[data-skin='cyberpunk-christmas'] .icon-btn:hover,
+[data-skin='cyberpunk-christmas'] .icon-btn[aria-pressed='true'] {
+  color: var(--accent);
+  filter: drop-shadow(0 0 0.4rem var(--accent));
+}
+
+/*
+   The two buttons a screen has one of: lit tubes. Dark ink on both neons, which is
+   `--bg` on a fill as it is in every theme. After the dark theme's rule that flattens a
+   primary button's shadow, which has this one's specificity.
+*/
+[data-skin='cyberpunk-christmas'] .btn-primary:not(.btn-danger):not(.btn-neutral),
+[data-skin='cyberpunk-christmas'] .fab {
+  color: var(--bg);
+  /* From the border's outer edge, not the padding's. A background starts at the padding
+     box and repeats outward, so under a transparent border the left edge showed the
+     gradient's far end, a cyan sliver on the pink side, and the right edge the reverse. */
+  background: linear-gradient(100deg, var(--neon), var(--accent)) border-box;
+  border-color: transparent;
+  box-shadow:
+    0 0 0.9rem color-mix(in srgb, var(--neon) 55%, transparent),
+    0 0 2rem color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+[data-skin='cyberpunk-christmas'] .btn-primary:disabled { box-shadow: none; }
+
+/* An outlined button is an unlit sign until the pointer is on it. */
+[data-skin='cyberpunk-christmas'] .btn-secondary:hover:not(:disabled):not(.btn-danger) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0.8rem color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/*
+   A panel is a pane of dark glass with a lit edge: the border runs pink to cyan, drawn as
+   a second background under the border box since a `border-image` would square the
+   corners.
+*/
+[data-skin='cyberpunk-christmas'] .panel {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(color-mix(in srgb, var(--bg) 82%, #1a2466), color-mix(in srgb, var(--bg) 92%, #1a2466)) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--neon) 70%, transparent), var(--border) 35%, var(--border) 65%, color-mix(in srgb, var(--accent) 70%, transparent)) border-box;
+  box-shadow: 0 0 2.5rem color-mix(in srgb, var(--neon) 8%, transparent);
+}
+
+/* The chosen section, and the chosen row: lit. A row under the pointer shows its edge. */
+[data-skin='cyberpunk-christmas'] .settings-nav-item.active {
+  box-shadow: 0 0 0.9rem color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+[data-skin='cyberpunk-christmas'] .note-item:hover {
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--neon) 14%, transparent), transparent 70%);
+  box-shadow: inset 2px 0 0 var(--neon);
+}
+
+[data-skin='cyberpunk-christmas'] .note-item.active {
+  background-color: transparent;
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 80%);
+  box-shadow: inset 2px 0 0 var(--accent), inset 0.6rem 0 0.9rem -0.6rem var(--accent);
+}
+
+/* A field you are typing in is the lit one. */
+[data-skin='cyberpunk-christmas'] :is(input:not([type='checkbox'], [type='radio']), textarea, select):focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0.7rem color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* The tile's own picture of the skin: its ground and its lit chip, in small. */
+.theme-mini[data-skin='cyberpunk-christmas'] {
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%),
+    radial-gradient(120% 90% at 0% 100%, color-mix(in srgb, var(--neon) 32%, transparent), transparent 60%),
+    var(--bg);
+}
+
+.theme-mini[data-skin='cyberpunk-christmas'] .theme-mini-chip {
+  background: linear-gradient(100deg, var(--neon), var(--accent));
+  box-shadow: 0 0 0.4rem var(--neon);
+}
+
+.theme-mini[data-skin='cyberpunk-christmas'] .theme-mini-head {
+  background: linear-gradient(95deg, var(--neon), var(--accent));
+}

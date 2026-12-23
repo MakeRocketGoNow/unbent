@@ -1,13 +1,23 @@
-import { setThemeChoice, useTheme, useThemeChoice, type ThemeChoice } from '../theme.js';
+import {
+  SKINS,
+  resolveSkin,
+  setThemeChoice,
+  useTheme,
+  useThemeChoice,
+  type Skin,
+  type ThemeChoice,
+} from '../theme.js';
 
+/** The three themes, then every skin: a skin is chosen in place of a theme, so it is one more answer here. */
 const CHOICES: { value: ThemeChoice; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+  ...(Object.keys(SKINS) as Skin[]).map((value) => ({ value, label: SKINS[value].label })),
 ];
 
 /**
- * Light, dark, or the device's: Settings › Appearance.
+ * Light, dark, the device's, or a skin: Settings › Appearance.
  *
  * A page of its own for one choice, rather than a switch in the chrome. A theme is set
  * once and then forgotten, so a control on every view would spend room on every visit for
@@ -16,11 +26,11 @@ const CHOICES: { value: ThemeChoice; label: string }[] = [
  * two-state toggle is a control that is always on screen, and this one is read on
  * purpose. See `theme.ts` for why Auto has to be an answer you can pick.
  *
- * Three tiles that each draw the app in their theme, rather than three words: what a
+ * Tiles that each draw the app in their theme, rather than a list of words: what a
  * theme is is how it looks, and a picture says it before the label is read. Auto's tile
  * is both halves, the way the device's own setting usually draws it. They are real radio
  * buttons under the drawing, so arrow keys move between them and a screen reader hears
- * one choice of three, with the tile as the label's hit area.
+ * one choice among them, with the tile as the label's hit area.
  *
  * The line under them says what Auto means right now, since "Auto" alone does not say
  * which theme it is showing, and that is the question someone on this page has.
@@ -68,17 +78,18 @@ export function Appearance() {
  * theme's own colours rather than the page's, so Dark's tile is dark on a light page.
  */
 function ThemePreview({ kind }: { kind: ThemeChoice }) {
+  const skin = resolveSkin(kind);
   return (
     <span className={`theme-preview theme-preview-${kind}`} aria-hidden="true">
-      <Mini palette={kind === 'dark' ? 'dark' : 'light'} />
-      {kind === 'auto' && <Mini palette="dark" />}
+      <Mini palette={skin ? SKINS[skin].base : kind === 'dark' ? 'dark' : 'light'} skin={skin} />
+      {kind === 'auto' && <Mini palette="dark" skin={null} />}
     </span>
   );
 }
 
-function Mini({ palette }: { palette: 'light' | 'dark' }) {
+function Mini({ palette, skin }: { palette: 'light' | 'dark'; skin: Skin | null }) {
   return (
-    <span className="theme-mini" data-theme={palette}>
+    <span className="theme-mini" data-theme={palette} data-skin={skin ?? undefined}>
       <span className="theme-mini-rail" />
       <span className="theme-mini-body">
         <span className="theme-mini-line theme-mini-head" />
