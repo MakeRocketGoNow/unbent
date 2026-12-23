@@ -13070,20 +13070,30 @@ html.host-ios .viewer {
    glow behind. The glow is a `drop-shadow` filter because the letters are the
    background showing through transparent ink, and a `text-shadow` would be drawn
    through them.
+
+   Mono capitals only where the app wrote the words and they have a row to themselves:
+   Settings and its panels. The list's title is a notebook's name as often as not, in the
+   case its owner typed, and on a phone it has 84px beside five buttons. "All notes" is
+   69px there in the app's own face and was cut to "ALL NO..." in capitals, which do not
+   fit at any spacing.
 */
 [data-skin='cyberpunk-christmas'] .list-title h2,
 [data-skin='cyberpunk-christmas'] .settings-head h2,
 [data-skin='cyberpunk-christmas'] .panel-head h2 {
   width: fit-content;
   max-width: 100%;
-  font-family: var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: transparent;
   background: linear-gradient(95deg, var(--neon), #b98cff 45%, var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
   filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--neon) 75%, transparent));
+}
+
+[data-skin='cyberpunk-christmas'] .settings-head h2,
+[data-skin='cyberpunk-christmas'] .panel-head h2 {
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /*
