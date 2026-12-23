@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, renderHook } from '@testing-library/react';
 import {
+  BAR_COLORS,
   SKINS,
   THEME_KEY,
   installTheme,
@@ -26,6 +27,13 @@ vi.stubGlobal('matchMedia', (query: string) => ({
   removeEventListener: () => {},
 }));
 
+function addBar(): HTMLMetaElement {
+  const bar = document.createElement('meta');
+  bar.name = 'theme-color';
+  document.head.appendChild(bar);
+  return bar;
+}
+
 describe('theme', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -33,7 +41,10 @@ describe('theme', () => {
     delete document.documentElement.dataset.theme;
     delete document.documentElement.dataset.skin;
   });
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    document.querySelector('meta[name="theme-color"]')?.remove();
+  });
 
   it('follows the device until something is chosen', () => {
     expect(readChoice()).toBe('auto');
@@ -77,6 +88,10 @@ describe('theme', () => {
   it('agrees with the inline script in index.html', () => {
     const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../index.html'), 'utf8');
     const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    // The script can only set a tag the parser has already reached.
+    expect(html.indexOf('<meta name="theme-color"')).toBeGreaterThan(-1);
+    expect(html.indexOf('<meta name="theme-color"')).toBeLessThan(html.indexOf('<script>'));
+    const bar = addBar();
     expect(script).toContain(`'${THEME_KEY}'`);
     for (const stored of [null, 'light', 'dark', 'nonsense', 'toString', ...Object.keys(SKINS)]) {
       for (const dark of [false, true]) {
@@ -85,10 +100,12 @@ describe('theme', () => {
         else localStorage.setItem(THEME_KEY, stored);
         delete document.documentElement.dataset.theme;
         delete document.documentElement.dataset.skin;
+        bar.content = '';
         new Function(script!)();
         const where = `${stored} on a ${dark ? 'dark' : 'light'} device`;
         expect(document.documentElement.dataset.theme, where).toBe(resolveTheme(readChoice()));
         expect(document.documentElement.dataset.skin ?? null, where).toBe(resolveSkin(readChoice()));
+        expect(bar.content, where).toBe(BAR_COLORS[resolveSkin(readChoice()) ?? resolveTheme(readChoice())]);
       }
     }
   });
@@ -124,6 +141,27 @@ describe('theme', () => {
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
     for (const skin of Object.keys(SKINS)) {
       expect(css).toContain(`:root[data-skin='${skin}'],\n.theme-mini[data-skin='${skin}'] {`);
+    }
+  });
+
+  it('colours the title bar with the choice', () => {
+    const bar = addBar();
+    for (const choice of ['dark', 'cyberpunk-christmas', 'light'] as const) {
+      setThemeChoice(choice);
+      expect(bar.content).toBe(BAR_COLORS[choice]);
+    }
+    deviceDark = true;
+    setThemeChoice('auto');
+    expect(bar.content).toBe(BAR_COLORS.dark);
+  });
+
+  /** Copies of `--bg`, so a ground that changes has to bring its title bar with it. */
+  it('keeps each dark title bar the colour of its page', () => {
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
+    const ground = (selector: string) => css.split(`:root[${selector}],`)[1]?.match(/--bg: (#[0-9a-f]+);/)?.[1];
+    expect(BAR_COLORS.dark).toBe(ground("data-theme='dark'"));
+    for (const skin of Object.keys(SKINS) as (keyof typeof SKINS)[]) {
+      expect(BAR_COLORS[skin], skin).toBe(ground(`data-skin='${skin}'`));
     }
   });
 

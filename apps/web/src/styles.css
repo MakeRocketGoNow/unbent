@@ -13070,20 +13070,30 @@ html.host-ios .viewer {
    glow behind. The glow is a `drop-shadow` filter because the letters are the
    background showing through transparent ink, and a `text-shadow` would be drawn
    through them.
+
+   Mono capitals only where the app wrote the words and they have a row to themselves:
+   Settings and its panels. The list's title is a notebook's name as often as not, in the
+   case its owner typed, and on a phone it has 84px beside five buttons. "All notes" is
+   69px there in the app's own face and was cut to "ALL NO..." in capitals, which do not
+   fit at any spacing.
 */
 [data-skin='cyberpunk-christmas'] .list-title h2,
 [data-skin='cyberpunk-christmas'] .settings-head h2,
 [data-skin='cyberpunk-christmas'] .panel-head h2 {
   width: fit-content;
   max-width: 100%;
-  font-family: var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: transparent;
   background: linear-gradient(95deg, var(--neon), #b98cff 45%, var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
   filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--neon) 75%, transparent));
+}
+
+[data-skin='cyberpunk-christmas'] .settings-head h2,
+[data-skin='cyberpunk-christmas'] .panel-head h2 {
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /*
@@ -13231,16 +13241,29 @@ html.host-ios .viewer {
 }
 
 /*
-   The two buttons a screen has one of: lit tubes. Dark ink on both neons, which is
-   `--bg` on a fill as it is in every theme. After the dark theme's rule that flattens a
-   primary button's shadow, which has this one's specificity.
+   A primary button is a lit tube in the accent alone, as the chosen tab beside it is, so
+   what is lit cyan is what you press. Dark ink, which is `--bg` on a fill as it is in
+   every theme. After the dark theme's rule that flattens a primary button's shadow,
+   which has this one's specificity.
 */
-[data-skin='cyberpunk-christmas'] .btn-primary:not(.btn-danger):not(.btn-neutral),
+[data-skin='cyberpunk-christmas'] .btn-primary:not(.btn-danger):not(.btn-neutral) {
+  box-shadow:
+    0 0 0.8rem color-mix(in srgb, var(--accent) 50%, transparent),
+    0 0 2rem color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/*
+   New, in the list's head and as the phone's round button, is the one that runs pink to
+   cyan as the titles do. Every primary button did at first, and it was too much of it;
+   New in plain cyan was then one more cyan thing beside the current place and the
+   avatar. It is the button a screen of notes is for, so it has the gradient to itself.
+
+   From the border's outer edge, not the padding's. A background starts at the padding
+   box and repeats outward, so under a transparent border the left edge showed the
+   gradient's far end, a cyan sliver on the pink side, and the right edge the reverse.
+*/
+[data-skin='cyberpunk-christmas'] .list-head-make .btn-primary:not(.btn-danger):not(.btn-neutral),
 [data-skin='cyberpunk-christmas'] .fab {
-  color: var(--bg);
-  /* From the border's outer edge, not the padding's. A background starts at the padding
-     box and repeats outward, so under a transparent border the left edge showed the
-     gradient's far end, a cyan sliver on the pink side, and the right edge the reverse. */
   background: linear-gradient(100deg, var(--neon), var(--accent)) border-box;
   border-color: transparent;
   box-shadow:
