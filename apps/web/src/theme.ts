@@ -48,6 +48,24 @@ export const SKINS = {
 export type Skin = keyof typeof SKINS;
 export type ThemeChoice = 'auto' | 'light' | 'dark' | Skin;
 
+/**
+ * The colour of the installed app's title bar, and of a phone browser's own bar, which
+ * both follow the page's `theme-color` as it changes. Light keeps the brand's green, which
+ * is the icon's and the manifest's. Dark and the skins take their own ground (`--bg`), so
+ * the bar reads as the top of the page: the green over them was the one strip of the
+ * window that ignored the choice.
+ *
+ * Written out rather than read from `--bg`, because `index.html` needs them before the
+ * stylesheet has loaded; `theme.test.ts` holds them to it. The manifest's `theme_color`
+ * stays green: it is one file for everybody and cannot know a choice kept on a device, so
+ * it shows only for the moment before the page is there to answer.
+ */
+export const BAR_COLORS: Record<Theme | Skin, string> = {
+  light: '#2F6B4F',
+  dark: '#16151a',
+  'cyberpunk-christmas': '#070a1a',
+};
+
 function isSkin(value: string | null): value is Skin {
   return value !== null && Object.hasOwn(SKINS, value);
 }
@@ -97,6 +115,9 @@ function apply(): void {
   document.documentElement.dataset.theme = resolveTheme(choice);
   if (skin) document.documentElement.dataset.skin = skin;
   else delete document.documentElement.dataset.skin;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', BAR_COLORS[skin ?? resolveTheme(choice)]);
   for (const listener of listeners) listener();
 }
 

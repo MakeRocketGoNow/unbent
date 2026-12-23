@@ -6,11 +6,15 @@
     <!-- The stylesheet has a dark theme; this lets the browser's own controls follow it,
          and it is what a WebView reads to decide which scheme the page supports. -->
     <meta name="color-scheme" content="light dark" />
+    <!-- The title bar of the installed app, and a phone browser's own bar. Ahead of the
+         script below, which has to find it to give it the theme's colour. -->
+    <meta name="theme-color" content="#2F6B4F" />
     <!-- The theme, before anything paints: Settings › Appearance's choice, or the device's.
          Inline and synchronous on purpose, since the app's own script runs after the first
          frame and a dark reader would see white first. `src/theme.ts` keeps it current
          after that and reads the same key with the same rules. `skins` is its `SKINS`:
-         each skin and the theme it is laid over, written to `data-skin` beside the theme. -->
+         each skin and the theme it is laid over, written to `data-skin` beside the theme.
+         `bars` is its `BAR_COLORS`, so the title bar does not open green over a dark page. -->
     <script>
       (function () {
         var choice = null;
@@ -25,6 +29,9 @@
         var dark = choice === 'dark' || (choice !== 'light' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
         if (skin) document.documentElement.setAttribute('data-skin', skin);
+        var bars = { light: '#2F6B4F', dark: '#16151a', 'cyberpunk-christmas': '#070a1a' };
+        var bar = document.querySelector('meta[name="theme-color"]');
+        if (bar) bar.setAttribute('content', bars[skin || (dark ? 'dark' : 'light')]);
       })();
     </script>
     <!-- What the whole app shows until a page says otherwise: `src/page-meta.ts` rewrites
@@ -47,7 +54,6 @@
          the file types in the manifest, which is what lets a scanner or Finder hand a
          file straight to it; see launch-files.ts for what happens when one arrives. -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#2F6B4F" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- The tab's icon. There was none, so a browser asked for /favicon.ico, which the
          SPA fallback answers with this page, and drew a blank. The PWA's own icon, which
