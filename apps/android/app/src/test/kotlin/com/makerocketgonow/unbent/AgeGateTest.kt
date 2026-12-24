@@ -1,6 +1,7 @@
 package com.makerocketgonow.unbent
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import com.google.android.play.agesignals.AgeSignalsAccessResult
@@ -248,6 +249,31 @@ class AgeGateTest {
         controller.destroy()
         settle { Staging.jobDirs(share).isEmpty() }
         assertEquals(emptyList<java.io.File>(), Staging.jobDirs(share))
+    }
+
+    @Test
+    fun `a share rebuilt before Save still has its copied files`() {
+        // Android may destroy the sheet while sign-in is in front, or on a rotation.
+        // onDestroy used to clear the copy whenever Save had not run, and the new sheet
+        // staged again from the share's URIs. Those grants are spent by the first copy
+        // on a one-shot content:// share, so the second found nothing and Save would
+        // make a note with no file.
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://unbent.test/share/receipt.pdf")
+        // One stream: the first copy spends it, the way a one-shot grant is spent.
+        shadowOf(app.contentResolver).registerInputStream(uri, "pdf-bytes".byteInputStream())
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType("application/pdf")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+        val controller = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        settle { !controller.get().copied.isNullOrEmpty() }
+        val first = controller.get().copied
+        assertNotNull(first)
+        assertEquals("pdf-bytes", first!!.single().file.readText())
+        controller.recreate()
+        settle { controller.get().copied?.any { it.file.exists() && it.file.readText() == "pdf-bytes" } == true }
+        assertEquals("pdf-bytes", controller.get().copied!!.single().file.readText())
+        assertFalse(controller.get().isFinishing)
     }
 
     /** Lets the staging and clearing threads run until [done], for at most a second. */

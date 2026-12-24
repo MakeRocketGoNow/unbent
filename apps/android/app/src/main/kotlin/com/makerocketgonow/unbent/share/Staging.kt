@@ -9,6 +9,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** One shared file, already copied somewhere this app controls. */
 data class StagedFile(
@@ -34,11 +35,35 @@ object Staging {
             val id = input.getString(UploadWorker.KEY_JOB_ID) ?: continue
             CaptureNotifications.failed(context, id, input.getString(UploadWorker.KEY_TITLE).orEmpty())
         }
-        val dir = jobDir(context, jobId).apply { mkdirs() }
-        val used = mutableSetOf<String>()
-        return uris.mapIndexedNotNull { index, uri ->
-            runCatching { stageOne(context, uri, dir, index, used) }.getOrNull()
+        /*
+         * One copy per job. A rebuilt sheet (rotation, or sign-in in front) keeps the same
+         * job id and stages again; without this it would copy from URIs a second time, and
+         * a one-shot grant spent by the first copy would then look like an empty share.
+         * Two threads of the same job wait on each other: the first writes, the second
+         * reads what is already there.
+         */
+        synchronized(stagingLock(jobId)) {
+            val dir = jobDir(context, jobId)
+            loadStaged(dir)?.let { return it }
+            dir.mkdirs()
+            val used = mutableSetOf<String>()
+            return uris.mapIndexedNotNull { index, uri ->
+                runCatching { stageOne(context, uri, dir, index, used) }.getOrNull()
+            }
         }
+    }
+
+    /**
+     * Files already copied into [dir] for this job, or null if staging has not finished.
+     *
+     * Dotfiles are sidecars ([CaptureResume]), never a shared file: sanitize strips a
+     * leading dot from names that arrive, so they cannot land here as the copy.
+     */
+    internal fun loadStaged(dir: File): List<StagedFile>? {
+        if (!dir.isDirectory) return null
+        val files = dir.listFiles()?.filter { it.isFile && !it.name.startsWith('.') }?.sortedBy { it.name }.orEmpty()
+        if (files.isEmpty()) return null
+        return files.map { StagedFile(it, it.name, typeOf(it.name)) }
     }
 
     private fun stageOne(
@@ -141,6 +166,17 @@ object Staging {
         "application/pdf" -> "pdf"
         "text/plain" -> "txt"
         else -> "bin"
+    }
+
+    /** Inverse of [extensionFor], for a copy already on disk whose URI is gone. */
+    private fun typeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "pdf" -> "application/pdf"
+        "txt" -> "text/plain"
+        else -> "application/octet-stream"
     }
 
     /**
@@ -266,6 +302,10 @@ object Staging {
     }
 
     private const val SHARES = "shares"
+
+    private val stagingLocks = ConcurrentHashMap<String, Any>()
+
+    private fun stagingLock(jobId: String): Any = stagingLocks.getOrPut(jobId) { Any() }
 
     /**
      * Three days: well past the longest a capture waits (about 28 hours of a server that

@@ -45,7 +45,12 @@ import kotlin.concurrent.thread
  */
 class ShareActivity : ComponentActivity() {
 
-    private val jobId = UUID.randomUUID().toString()
+    /**
+     * Kept across a rebuild (rotation, or the system destroying the sheet while sign-in
+     * is in front). The copy lives under this id, and a new one would restage from URIs
+     * whose grant may already have been spent by the first copy.
+     */
+    private lateinit var jobId: String
 
     /** The files, once copied. Null until then, which is what keeps Save disabled. */
     private var staged by mutableStateOf<List<StagedFile>?>(null)
@@ -66,6 +71,7 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        jobId = savedInstanceState?.getString(STATE_JOB_ID) ?: UUID.randomUUID().toString()
 
         val uris = extractUris(intent)
         text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
@@ -140,7 +146,12 @@ class ShareActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SIGNED_IN, signedIn)
+        outState.putString(STATE_JOB_ID, jobId)
     }
+
+    /** The copy on disk; tests rebuild the sheet and still have to find it. */
+    @VisibleForTesting
+    internal val copied: List<StagedFile>? get() = staged
 
     /** Back from sign-in, or from anywhere: the sheet shows the form if there is a session now. */
     override fun onResume() {
@@ -234,13 +245,19 @@ class ShareActivity : ComponentActivity() {
      * and a Minor answer to the re-check after sign-in, which `blockForAge` finishes).
      * Each of those once called `finish` on its own and the gate's left the copy behind;
      * nothing else would delete it, since the sweep of abandoned copies runs when a share
-     * is staged and a blocked phone's shares stop before that. A rebuild goes the same
-     * way: the new sheet stages again under a job id of its own, so this one's copy is
-     * no one's either.
+     * is staged and a blocked phone's shares stop before that.
+     *
+     * Only when [isFinishing]: a rebuild (rotation, or the system destroying the sheet
+     * while sign-in is in front) is not a dismiss. The URI grants that came with the share
+     * are tied to the first activity and can be spent by the first copy, so restaging
+     * from them is not something to count on; the copy has to outlive this instance.
+     * Tried clearing on every destroy and restaging under a new job id: a one-shot
+     * `content://` grant, common from mail and some camera shares, then had nothing to
+     * copy, and Save would make a note with no file.
      */
     override fun onDestroy() {
         super.onDestroy()
-        if (enqueued) return
+        if (enqueued || !isFinishing || !::jobId.isInitialized) return
         discarded = true
         val appContext = applicationContext
         val id = jobId
@@ -258,6 +275,7 @@ class ShareActivity : ComponentActivity() {
         private const val RECHECK_WAIT_MS = 5_000L
 
         private const val STATE_SIGNED_IN = "signedIn"
+        private const val STATE_JOB_ID = "jobId"
     }
 
     /** Both share shapes, normalized to a list. */
