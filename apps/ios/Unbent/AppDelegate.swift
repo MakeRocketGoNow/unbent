@@ -77,6 +77,9 @@ enum AppCaptures {
             appGroup: BuildInfo.appGroup,
             sessions: Captures.sessions(),
             notifier: CaptureNotifications(),
+            // The App Group's flag, read each time a request would go out: a Minor
+            // verdict is recorded on the main thread while this queue is sending.
+            ageBlocked: { Captures.prefs().ageBlocked },
             // A capture was refused for its session and the queue has forgotten it. The
             // screen showing that instance has to hear, or it carries on with a page
             // whose every request now fails.

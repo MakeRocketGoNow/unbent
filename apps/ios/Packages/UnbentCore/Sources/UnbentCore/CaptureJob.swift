@@ -224,7 +224,20 @@ public struct CaptureJob: Codable, Equatable, Sendable {
     /// The background session the extension started this capture's upload in, which the
     /// app joins to hear how it went. Nil for a capture nothing has been sent for yet,
     /// and for one made in the app.
+    ///
+    /// A sign-out or age block has to join this session before it can cancel the request
+    /// (`shareSessionsToRecall`). The app's own `urlSessions` never contains a session
+    /// another process created, and left unjoined the system's uploader keeps sending as
+    /// the account that was just signed out.
     public var shareSession: String?
+
+    /// Session identifiers a sign-out or age block must join so it can recall what the
+    /// system still holds. The app's long-lived session is already in the queue's
+    /// `urlSessions`; each share the extension started is named on the job and is not,
+    /// until joined.
+    public static func shareSessionsToRecall(_ jobs: [CaptureJob]) -> Set<String> {
+        Set(jobs.compactMap(\.shareSession))
+    }
 
     public init(
         id: String = CaptureJob.newId(),
@@ -473,7 +486,9 @@ public struct CaptureJob: Codable, Equatable, Sendable {
     /// there at least once.
     ///
     /// - A capture with no session on its instance cannot go (`signedIn`), and one held
-    ///   to an account goes only as that account (`mayGo`, `current` by instance).
+    ///   to an account goes only as that account (`mayGo`, `current` by instance). An
+    ///   age block uses the same: `CaptureQueue.resumeAll` treats it as signed out, so
+    ///   a pass that runs beside `forget` does not send as the account just closed.
     /// - A capture the plan refused goes only on a pass that sends those (`refused`),
     ///   and then only one for each reason (`firstOfEachRefusal`), after the rest of its
     ///   quiet spell (`refusedWait`).
