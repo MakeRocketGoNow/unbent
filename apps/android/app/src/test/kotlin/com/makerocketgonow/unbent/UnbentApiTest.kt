@@ -227,8 +227,20 @@ class UnbentApiTest {
         val uploaded = api.uploadFile("note-1", file, "Café Bill.pdf", "application/pdf")
         assertEquals(false, uploaded.indexedByServer)
 
-        // A raw header may not carry non-ASCII; the server decodes this back.
-        assertEquals("Caf%C3%A9+Bill.pdf", server.takeRequest().getHeader("X-Filename"))
+        // A raw header may not carry non-ASCII; the server undoes this with decodeURIComponent.
+        // A `+` for the space would have been stored as a plus (see encodeFilenameHeader).
+        assertEquals("Caf%C3%A9%20Bill.pdf", server.takeRequest().getHeader("X-Filename"))
+    }
+
+    @Test
+    fun `a space in a filename is percent-encoded, not a plus`() {
+        // Form encoding would have written the spaces as `+`; the server stores those.
+        assertEquals(
+            "Report%20%28final%29%20v2.pdf",
+            UnbentApi.encodeFilenameHeader("Report (final) v2.pdf"),
+        )
+        // A plus already in the name stays a plus after the server decodes `%2B`.
+        assertEquals("a%2Bb.pdf", UnbentApi.encodeFilenameHeader("a+b.pdf"))
     }
 
     @Test

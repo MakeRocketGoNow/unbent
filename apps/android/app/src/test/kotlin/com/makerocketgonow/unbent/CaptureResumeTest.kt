@@ -104,6 +104,19 @@ class CaptureResumeTest {
     }
 
     @Test
+    fun `a name stored with pluses for its spaces is not already uploaded`() {
+        // Skip matches the staged name, which is what the server stores after it decodes
+        // `X-Filename`. A plus for a space is a different file (`encodeFilenameHeader`).
+        assertEquals(
+            listOf("Report (final) v2.pdf"),
+            CaptureResume.pendingFilenames(
+                arrayOf("Report (final) v2.pdf"),
+                listOf("Report+(final)+v2.pdf"),
+            ),
+        )
+    }
+
+    @Test
     fun `a capture the plan refused keeps what the next attempt needs`() {
         val dir = temp.newFolder("job")
         assertFalse(CaptureResume.wasRefused(dir))
