@@ -198,6 +198,11 @@ class ShareActivity : ComponentActivity() {
         val title = typed.ifEmpty { this.title }
         Prefs(this).lastNotebook = notebook
 
+        val dir = Staging.jobDir(applicationContext, jobId)
+        // Beside the staged files, not in WorkManager's input: that input is 10KB and a
+        // shared article or mail is often more, which threw here and lost the capture.
+        CaptureResume.writeBody(dir, text)
+
         CaptureWork.enqueue(
             applicationContext,
             Data.Builder()
@@ -206,7 +211,6 @@ class ShareActivity : ComponentActivity() {
                 // Whether the title is the person's or the one staging derived: a
                 // clipped page keeps its own title unless someone typed one over it.
                 .putBoolean(UploadWorker.KEY_TITLE_TYPED, title != this.title)
-                .putString(UploadWorker.KEY_BODY, text)
                 .putString(UploadWorker.KEY_NOTEBOOK, notebook)
                 .putStringArray(UploadWorker.KEY_TAGS, tags.toTypedArray())
                 .putStringArray(UploadWorker.KEY_FILENAMES, files.map { it.filename }.toTypedArray())

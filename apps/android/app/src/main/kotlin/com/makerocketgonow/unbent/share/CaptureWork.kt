@@ -128,7 +128,7 @@ object CaptureWork {
                 if (!sameAccount(record.account, prefs.account)) return@mapNotNull null
                 // A record this build cannot read is left for the sweep, not sent blind.
                 val input = runCatching { Data.fromByteArray(kept) }.getOrNull() ?: return@mapNotNull null
-                val dear = record.stuck || CaptureResume.readNoteId(dir) != null || isClip(input)
+                val dear = record.stuck || CaptureResume.readNoteId(dir) != null || isClip(input, dir)
                 // A capture kept for the reason one has just landed after has had its
                 // answer: its quiet spell was for an account with no room.
                 val wait = if (record.refusal in roomFor) 0 else refusedWaitMs(dear, record.at, record.count, now)
@@ -257,10 +257,17 @@ object CaptureWork {
     internal fun sameAccount(kept: String?, current: String?): Boolean =
         kept == null || current == null || kept == current
 
-    /** Whether [input] is a share the worker will ask the server to read as a page. */
-    private fun isClip(input: Data): Boolean =
-        input.getStringArray(UploadWorker.KEY_FILENAMES).isNullOrEmpty() &&
-            UploadWorker.lonePageUrl(input.getString(UploadWorker.KEY_BODY).orEmpty()) != null
+    /**
+     * Whether [input] is a share the worker will ask the server to read as a page.
+     *
+     * The address is on disk for a capture saved after the body left WorkManager's input
+     * (`CaptureResume.writeBody`); still in the input for one kept by an earlier build.
+     */
+    internal fun isClip(input: Data, dir: File): Boolean {
+        if (!input.getStringArray(UploadWorker.KEY_FILENAMES).isNullOrEmpty()) return false
+        val body = CaptureResume.readBody(dir) ?: input.getString(UploadWorker.KEY_BODY).orEmpty()
+        return UploadWorker.lonePageUrl(body) != null
+    }
 
     internal const val REFUSED_QUIET_MS = 15 * 60 * 1000L
     internal const val REFUSED_QUIET_MAX_MS = 6 * 60 * 60 * 1000L

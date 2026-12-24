@@ -1,15 +1,18 @@
 package com.makerocketgonow.unbent
 
+import androidx.work.Data
 import com.makerocketgonow.unbent.share.CaptureRefusal
 import com.makerocketgonow.unbent.share.CaptureResume
 import com.makerocketgonow.unbent.share.CaptureWork
 import com.makerocketgonow.unbent.share.KeptCapture
+import com.makerocketgonow.unbent.share.UploadWorker
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -156,5 +159,71 @@ class CaptureResumeTest {
 
         val dirs = temp.root.listFiles().orEmpty().toList()
         assertEquals(listOf(alsoOld), CaptureWork.expiredWith(dirs, ended, CaptureResume.kept(ended)!!, now))
+    }
+
+    /**
+     * WorkManager's input is 10KB. A shared article or mail as text is often more, and
+     * putting it there threw on Save. The text lives beside the staged files instead.
+     */
+    @Test
+    fun `a long shared text is kept on disk, where WorkManager's input cannot hold it`() {
+        val dir = temp.newFolder("job-body")
+        val text = "A paragraph of a shared article.\n".repeat(400)
+        assertTrue(text.length > Data.MAX_DATA_BYTES)
+
+        try {
+            Data.Builder().putString(UploadWorker.KEY_BODY, text).build()
+            fail("WorkManager should refuse more than ${Data.MAX_DATA_BYTES} bytes")
+        } catch (_: IllegalStateException) {
+            // the cap this sidecar exists to stay under
+        }
+
+        CaptureResume.writeBody(dir, text)
+        assertEquals(text, CaptureResume.readBody(dir))
+
+        val input = Data.Builder()
+            .putString(UploadWorker.KEY_JOB_ID, "job-body")
+            .putString(UploadWorker.KEY_TITLE, "Shared article")
+            .build()
+        assertTrue(input.toByteArray().size < Data.MAX_DATA_BYTES)
+    }
+
+    @Test
+    fun `a capture with no shared text has no body sidecar`() {
+        assertNull(CaptureResume.readBody(temp.newFolder("photos")))
+    }
+
+    /** A clip kept by this build has its address on disk, not in the job input. */
+    @Test
+    fun `a clip is still a clip when its address is on disk`() {
+        val dir = temp.newFolder("clip")
+        CaptureResume.writeBody(dir, "https://example.com/a-slug")
+        val input = Data.Builder()
+            .putString(UploadWorker.KEY_JOB_ID, "clip")
+            .putStringArray(UploadWorker.KEY_FILENAMES, emptyArray())
+            .build()
+        assertTrue(CaptureWork.isClip(input, dir))
+    }
+
+    /** A capture kept by an earlier build still carries the address in the job input. */
+    @Test
+    fun `a clip kept by an earlier build is still a clip from its job input`() {
+        val dir = temp.newFolder("legacy-clip")
+        val input = Data.Builder()
+            .putString(UploadWorker.KEY_JOB_ID, "legacy-clip")
+            .putString(UploadWorker.KEY_BODY, "https://example.com/a-slug")
+            .putStringArray(UploadWorker.KEY_FILENAMES, emptyArray())
+            .build()
+        assertTrue(CaptureWork.isClip(input, dir))
+    }
+
+    @Test
+    fun `a share of files is not a clip even when it also has a link in the text`() {
+        val dir = temp.newFolder("files-and-link")
+        CaptureResume.writeBody(dir, "https://example.com/a-slug")
+        val input = Data.Builder()
+            .putStringArray(UploadWorker.KEY_FILENAMES, arrayOf("scan.pdf"))
+            .build()
+        assertFalse(CaptureWork.isClip(input, dir))
     }
 }

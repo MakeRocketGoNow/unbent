@@ -21,11 +21,17 @@ import java.util.UUID
  *
  * The sidecars start with a dot because a shared filename is sanitised to strip a leading
  * dot, so they cannot collide with a file this job is about to upload.
+ *
+ * The shared text lives in `.body` rather than WorkManager's input: that input is
+ * capped at 10KB, and a mail or an article shared as text is often larger. Putting it
+ * there threw on Save, the sheet crashed, and nothing landed. iOS keeps the same text
+ * in the capture's record on disk, which has no such cap.
  */
 object CaptureResume {
 
     private const val NOTE_ID_FILE = ".note-id"
     private const val CHOSEN_ID_FILE = ".chosen-id"
+    private const val BODY_FILE = ".body"
     private const val UNAVAILABLE_FILE = ".unavailable"
     private const val JOB_FILE = ".job"
     private const val REFUSED_FILE = ".refused"
@@ -36,6 +42,20 @@ object CaptureResume {
     fun writeNoteId(dir: File, noteId: String) {
         dir.mkdirs()
         File(dir, NOTE_ID_FILE).writeText(noteId)
+    }
+
+    /**
+     * The shared text, written before the upload is enqueued so WorkManager's input does
+     * not have to carry it. Null when this capture has none (photos only) or was staged
+     * by a build that still put the text in the job input; the worker then falls through
+     * to that input.
+     */
+    fun readBody(dir: File): String? =
+        File(dir, BODY_FILE).takeIf { it.isFile }?.readText()
+
+    fun writeBody(dir: File, body: String) {
+        dir.mkdirs()
+        File(dir, BODY_FILE).writeText(body)
     }
 
     /**
@@ -80,13 +100,15 @@ object CaptureResume {
      * Keeps a capture the plan refused ([CaptureRefusal]), so it can be sent again once
      * there is room for it.
      *
-     * Everything else a capture is lives in WorkManager's input data, which goes with
-     * the job when the worker fails, and a refused job has to fail: there is no telling
+     * Title, files and notebook live in WorkManager's input data, which goes with the
+     * job when the worker fails, and a refused job has to fail: there is no telling
      * WorkManager "again when the person has subscribed", and a retry on its backoff
-     * asks a lapsed account the same question for a day and then gives up. So the input
-     * is written here beside the staged files ([job] is `Data.toByteArray()`, opaque to
-     * this class so it stays testable without WorkManager), and `CaptureWork` starts a
-     * new job from it when the app is next opened or something else is shared.
+     * asks a lapsed account the same question for a day and then gives up. The shared
+     * text is `.body` beside the files, not in that input: the input is 10KB and the
+     * text often is not. So the input is written here beside the staged files ([job] is
+     * `Data.toByteArray()`, opaque to this class so it stays testable without
+     * WorkManager), and `CaptureWork` starts a new job from it when the app is next
+     * opened or something else is shared. The sidecar stays with the directory.
      *
      * The marker beside it is the capture's record while it waits ([KeptCapture]). The
      * 503 count is cleared, because it is subtracted from a run count that starts again
