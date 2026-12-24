@@ -45,7 +45,6 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val jobId = inputData.getString(KEY_JOB_ID) ?: return@withContext Result.failure()
         val title = inputData.getString(KEY_TITLE).orEmpty()
         val titleTyped = inputData.getBoolean(KEY_TITLE_TYPED, false)
-        val body = inputData.getString(KEY_BODY).orEmpty()
         val names = inputData.getStringArray(KEY_FILENAMES).orEmpty()
         val types = inputData.getStringArray(KEY_TYPES).orEmpty()
         val notebook = inputData.getString(KEY_NOTEBOOK)
@@ -53,6 +52,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val context = applicationContext
 
         val dir = Staging.jobDir(context, jobId)
+        // On disk from Save, or in the job input for a capture staged before that.
+        val body = CaptureResume.readBody(dir) ?: inputData.getString(KEY_BODY).orEmpty()
         // A capture the plan refused, being sent again (see the 402 below). It says
         // nothing until it has an answer: "Saving…" would replace the notice that says
         // why it is waiting, every time the app is opened, to be replaced by that notice
@@ -496,6 +497,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_TITLE = "title"
         /** Whether [KEY_TITLE] is one the person typed, rather than the one staging derived. */
         const val KEY_TITLE_TYPED = "titleTyped"
+        /**
+         * The shared text, for a capture staged before it moved to `.body` on disk.
+         * New captures omit this: WorkManager's input is 10KB and the text often is not.
+         */
         const val KEY_BODY = "body"
         const val KEY_FILENAMES = "filenames"
         const val KEY_TYPES = "types"
