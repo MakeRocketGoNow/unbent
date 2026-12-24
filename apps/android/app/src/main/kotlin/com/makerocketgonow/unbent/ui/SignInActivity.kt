@@ -407,6 +407,10 @@ class SignInActivity : ComponentActivity() {
             }
             return
         }
+        // This screen's check dies with `finish()` below. The share sheet asks again if
+        // it is still there; if it is not (Cancel, the task swiped away), the flag is
+        // how the next share still knows Play has not answered for this cookie.
+        prefs.ageCheckPending = true
         status = getString(R.string.sign_in_done)
         setResult(RESULT_OK)
         continueToApp()
