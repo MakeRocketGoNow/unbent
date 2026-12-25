@@ -83,6 +83,12 @@ fun CaptureSheet(
     hasText: Boolean,
     /** The text is one web address and nothing else: a page, whatever the instance does with it. */
     isLink: Boolean = false,
+    /**
+     * Why there is nothing to save, shown in place of the form: a file share whose copy
+     * failed, so Save would have made an empty note. Null while copying, and when
+     * something landed.
+     */
+    problem: String? = null,
     initialTitle: String,
     lastNotebook: String?,
     onSignIn: () -> Unit,
@@ -123,17 +129,30 @@ fun CaptureSheet(
                 ) {
                     DragHandle()
                     Text(stringResource(R.string.capture_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        summaryOf(staged, hasText, isLink),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(Space.Large))
-
-                    if (api == null) {
-                        SignedOut(onSignIn, onDismiss)
+                    if (problem != null) {
+                        Spacer(Modifier.height(Space.Medium))
+                        Text(
+                            problem,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Space.Large))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                        }
                     } else {
-                        CaptureForm(api, staged, initialTitle, lastNotebook, onSave, onDismiss)
+                        Text(
+                            summaryOf(staged, hasText, isLink),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Space.Large))
+
+                        if (api == null) {
+                            SignedOut(onSignIn, onDismiss)
+                        } else {
+                            CaptureForm(api, staged, hasText, initialTitle, lastNotebook, onSave, onDismiss)
+                        }
                     }
                 }
             }
@@ -173,6 +192,7 @@ private fun SignedOut(onSignIn: () -> Unit, onDismiss: () -> Unit) {
 private fun CaptureForm(
     api: UnbentApi,
     staged: List<StagedFile>?,
+    hasText: Boolean,
     initialTitle: String,
     lastNotebook: String?,
     onSave: (String, String?, List<String>) -> Unit,
@@ -266,11 +286,12 @@ private fun CaptureForm(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         Spacer(Modifier.padding(horizontal = Space.Hair))
-        // Enabled once the files are safely in the cache: saving before that would enqueue
-        // an upload of files that are not there yet. A tag still being typed goes too.
+        // Enabled once the files are safely in the cache, or the share was text with
+        // no files: a finished copy of nothing used to count as ready and Save made an
+        // empty note. A tag still being typed goes too.
         Button(
             onClick = { onSave(title.trim(), notebook, tagsWithDraft(tags, tagDraft)) },
-            enabled = staged != null,
+            enabled = staged != null && (staged.isNotEmpty() || hasText),
         ) {
             Text(stringResource(R.string.capture_save))
         }

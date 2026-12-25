@@ -127,6 +127,11 @@
     <!-- %1$s is the note's title. Two lines: what was shared, then what became of it. -->
     <string name="refused_kept">%1$s\nNot saved yet. It is kept on this phone and tried again after you open Unbent.</string>
     <string name="nothing_to_share">Nothing to share</string>
+    <!--
+      After staging: a file share whose copy failed, so there is nothing to Save. The
+      iOS sheet's words, shown in place of the form; Cancel is still there.
+    -->
+    <string name="capture_nothing">There is nothing here that Unbent can save.</string>
     <string name="channel_captures">Captures</string>
     <string name="channel_captures_desc">Progress and results for items shared to Unbent</string>
     <plurals name="capture_photos">
