@@ -49,6 +49,11 @@ class ShareActivity : ComponentActivity() {
 
     /** The files, once copied. Null until then, which is what keeps Save disabled. */
     private var staged by mutableStateOf<List<StagedFile>?>(null)
+    /**
+     * Why there is nothing to save, when the copy came to nothing. Null until staging
+     * has finished, and stays null when something landed (files, or shared text).
+     */
+    private var problem by mutableStateOf<String?>(null)
     private var title by mutableStateOf("")
     private var signedIn by mutableStateOf(false)
     private var text = ""
@@ -106,8 +111,15 @@ class ShareActivity : ComponentActivity() {
             if (discarded) Staging.clear(appContext, jobId)
             val derived = Staging.deriveTitle(subject, files, text, sourceApp)
             runOnUiThread {
-                staged = files
-                title = derived
+                // A finished copy of nothing is not something to Save: iOS leaves Save
+                // off and says so (`CaptureModel.staged`). Setting `staged` to the empty
+                // list used to enable Save, and the worker then made an empty note.
+                if (files.isEmpty() && text.isEmpty()) {
+                    problem = getString(R.string.capture_nothing)
+                } else {
+                    staged = files
+                    title = derived
+                }
             }
         }
 
@@ -127,6 +139,7 @@ class ShareActivity : ComponentActivity() {
                     staged = staged,
                     hasText = text.isNotEmpty(),
                     isLink = UploadWorker.lonePageUrl(text) != null,
+                    problem = problem,
                     initialTitle = title,
                     lastNotebook = prefs.lastNotebook,
                     onSignIn = { startActivity(Intent(this, SignInActivity::class.java)) },
@@ -166,6 +179,17 @@ class ShareActivity : ComponentActivity() {
         signedIn = now
     }
 
+    /** True once the copy has finished, whether or not anything landed. Tests wait on this. */
+    @VisibleForTesting
+    internal fun copyFinished(): Boolean = staged != null || problem != null
+
+    /** What the sheet's Save uses: something is actually there to send. */
+    @VisibleForTesting
+    internal fun saveEnabled(): Boolean {
+        val files = staged
+        return problem == null && files != null && (files.isNotEmpty() || text.isNotEmpty())
+    }
+
     /**
      * Saves once the re-check after sign-in has answered, if one is still out.
      *
@@ -193,6 +217,9 @@ class ShareActivity : ComponentActivity() {
     private fun saveNow(typed: String, notebook: String?, tags: List<String>) {
         if (stopIfAgeBlocked()) return
         val files = staged ?: return
+        // Staging finished with nothing: the sheet has already said so. Reaching here
+        // used to enqueue a create of an empty note and post Saved.
+        if (files.isEmpty() && text.isEmpty()) return
         // A title cleared by hand gets the derived one back, as the iOS sheet does: otherwise
         // an empty title counts as typed, and it beats the page's own on a clip.
         val title = typed.ifEmpty { this.title }

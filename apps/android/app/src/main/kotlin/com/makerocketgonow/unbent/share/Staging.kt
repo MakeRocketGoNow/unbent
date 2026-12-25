@@ -53,17 +53,25 @@ object Staging {
         val displayName = queryDisplayName(resolver, uri)
 
         // Transcode rather than upload, where the phone can: see Heif for why, and for
-        // why the name has to change with the bytes.
+        // why the name has to change with the bytes. A decode that fails is not a
+        // reason to drop the photo: iOS keeps the original (`CaptureStager.stage`), and
+        // so does the file chooser (`AttachCache.prepare`). Swallowing the throw here
+        // used to leave the share with nothing, then offer Save of an empty note.
         val transcode = Heif.isHeif(declaredType) && Heif.canTranscode
-
-        val baseName = if (transcode) Heif.jpegName(displayName, index) else sanitize(displayName, index, extensionFor(declaredType))
-        val filename = uniquify(baseName, used)
-        val target = File(dir, filename)
-
         if (transcode) {
-            Heif.toJpeg(resolver, uri, target)
-            return StagedFile(target, filename, "image/jpeg")
+            val jpegName = uniquify(Heif.jpegName(displayName, index), used)
+            val jpegTarget = File(dir, jpegName)
+            val jpeg = runCatching {
+                Heif.toJpeg(resolver, uri, jpegTarget)
+                jpegTarget.takeIf { it.isFile && it.length() > 0 }
+            }.getOrNull()
+            if (jpeg != null) return StagedFile(jpeg, jpegName, "image/jpeg")
+            jpegTarget.delete()
+            used.remove(jpegName)
         }
+
+        val filename = uniquify(sanitize(displayName, index, extensionFor(declaredType)), used)
+        val target = File(dir, filename)
 
         resolver.openInputStream(uri)?.use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
@@ -138,6 +146,7 @@ object Staging {
         "image/png" -> "png"
         "image/gif" -> "gif"
         "image/webp" -> "webp"
+        "image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence" -> "heic"
         "application/pdf" -> "pdf"
         "text/plain" -> "txt"
         else -> "bin"
