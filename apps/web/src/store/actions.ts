@@ -2309,8 +2309,13 @@ export async function tagNotes(ids: string[], change: { add?: string[]; remove?:
  * Adds a file to a note, and answers with where the note should link it.
  *
  * With a connection and nothing of the note's waiting, this is the request it always
- * was: the answer is the server's, a refusal (too big, over quota) is the caller's to
- * show where the file was dropped.
+ * was: the answer is the server's. A refusal for good (too big, over quota, a name
+ * the route will not take) is the caller's to show where the file was dropped. A
+ * lost connection, a 5xx, a lapsed session, a timeout or a rate limit is not: those
+ * are the answers the outbox already keeps, and throwing them would lose the only
+ * copy of a scan the installed app was launched with (`noteFromFile` trashes the
+ * note its upload left). The file is then queued under the same id, so a replay
+ * finds what a first request may already have stored.
  *
  * Without one, or behind a write of the note's that has not gone through (a note made a
  * moment ago does not exist on the server yet), the file is kept and queued: its bytes
@@ -2333,8 +2338,8 @@ export async function uploadFile(noteId: string, file: File, attachmentId: strin
    * when a file is queued. Asked for every upload, a browser that prompts put "store data
    * on this device?" in front of someone attaching a file with a perfectly good
    * connection, about nothing they had done. The rarer ways into the queue (a note with
-   * a write still waiting, a connection lost mid-upload) ask below, where the prompt may
-   * not come; the next file added offline asks properly.
+   * a write still waiting, a connection lost mid-upload, a 5xx) ask below, where the
+   * prompt may not come; the next file added offline asks properly.
    */
   if (offlineNow()) askToPersist();
   // The holder's, as a call: the bytes cross with it, and the holder keeps or sends
@@ -2356,8 +2361,12 @@ export async function uploadFile(noteId: string, file: File, attachmentId: strin
     try {
       return await direct();
     } catch (err) {
-      // The connection went while the bytes were on their way: keep the file after all.
-      if (!isOfflineError(err)) throw err;
+      // Same keep-or-end rule as a queued upload (`refusal`): a 413 or 400 is the
+      // caller's to show, and queueing it would retry forever. Everything else the
+      // outbox would keep (a lost connection, a 5xx, a lapsed session, a timeout, a
+      // rate limit) is the same here: the File lives only in this drop. Throwing
+      // used to trash a scanner's new note (`noteFromFile`) with the bytes nowhere.
+      if (!(err instanceof ApiError) || refusedForGood(err.status)) throw err;
     }
   }
 

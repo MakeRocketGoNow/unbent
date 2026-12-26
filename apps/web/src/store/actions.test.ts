@@ -2172,6 +2172,41 @@ describe('a file added to a note', () => {
     expect(planLapsed()).toBe(true);
   });
 
+  it('is kept when a direct upload is answered by a down server, a lapsed session, a timeout or a rate limit, as a queued one is', async () => {
+    // One note per answer: a second file on a note already waiting skips the
+    // request and would leave these mocks for the next test.
+    const ids = ['n1', 'n2', 'n3', 'n4'] as const;
+    const { lib, fake } = library(ids.map((id) => row(id)));
+    const cases = [
+      new ApiError(503, 'Unavailable'),
+      new ApiError(401, 'Unauthorized'),
+      new ApiError(408, 'Timeout'),
+      new ApiError(429, 'Too Many Requests'),
+    ];
+    for (let i = 0; i < cases.length; i += 1) {
+      const err = cases[i]!;
+      vi.mocked(api.uploadFile).mockRejectedValueOnce(err);
+      const name = `scan-${err.status}.jpg`;
+      expect((await actions.uploadFile(ids[i]!, photo(name))).path).toBe(`files/${name}`);
+    }
+    await tick();
+    expect(fake.queue.map((e) => e.mutationFnName)).toEqual(['uploadFile', 'uploadFile', 'uploadFile', 'uploadFile']);
+    expect(root.paths().sort()).toEqual([
+      'unbent-files-u1/pending/n1/scan-503.jpg',
+      'unbent-files-u1/pending/n2/scan-401.jpg',
+      'unbent-files-u1/pending/n3/scan-408.jpg',
+      'unbent-files-u1/pending/n4/scan-429.jpg',
+    ]);
+    expect(files(lib).map((f) => f.filename).sort()).toEqual(['scan-401.jpg', 'scan-408.jpg', 'scan-429.jpg', 'scan-503.jpg']);
+  });
+
+  it('still throws a refusal for good from a direct upload, so a batch can trash the empty note', async () => {
+    library([row('n1')]);
+    vi.mocked(api.uploadFile).mockRejectedValueOnce(new ApiError(413, 'Attachment exceeds 95MB limit'));
+    await expect(actions.uploadFile('n1', photo())).rejects.toMatchObject({ status: 413 });
+    expect(root.paths()).toEqual([]);
+  });
+
   it('is queued under the id the request carried when the connection went mid-upload, so the replay finds what the server may have stored', async () => {
     const { lib, fake, engine, landPull } = library([row('n1')]);
     // The bytes may have arrived; the answer did not.
