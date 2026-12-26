@@ -213,8 +213,11 @@ export function titleFor(filename: string): string {
  * has no file for the name to collide with, so the path the upload will answer is known
  * before it is made: `files/<name>`, on the server (`availableFilename`) and in the
  * outbox alike. What the upload would refuse is refused before the batch starts
- * (`refusals`); a note whose upload fails all the same goes to the trash, so the batch
- * leaves no note linking to nothing.
+ * (`refusals`); a note whose upload is refused for good (too big, a name the route
+ * will not take) goes to the trash, so the batch leaves no note linking to nothing.
+ * A 5xx, a lapsed session, a timeout or a rate limit is `uploadFile`'s to queue, not
+ * this catch's: trashing then dropped the only copy of a scan the installed app was
+ * launched with.
  */
 export async function noteFromFile(file: File, filing: Filing): Promise<string> {
   const body = formatAttachmentMarkdown(file.name, `files/${file.name}`, { image: file.type.startsWith('image/') }) + '\n';
@@ -234,6 +237,8 @@ export async function noteFromFile(file: File, filing: Filing): Promise<string> 
   try {
     uploaded = await actions.uploadFile(created.id, file);
   } catch (err) {
+    // Refused for good only: `uploadFile` queues a 5xx, a 401, a timeout and a
+    // rate limit rather than throwing them.
     await actions.trashNote(created.id).catch(() => undefined);
     throw err;
   }
