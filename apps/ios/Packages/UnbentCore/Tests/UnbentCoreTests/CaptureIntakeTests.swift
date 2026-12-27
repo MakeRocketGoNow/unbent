@@ -32,6 +32,14 @@ final class CaptureIntakeTests: XCTestCase {
         FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path)
     }
 
+    /// macOS ignores NSFileProtectionKey; these tests run on the Mac. When the platform
+    /// stores a class, it must be the one the system's uploader can read while locked.
+    private func assertProtectedForUpload(_ name: String) throws {
+        let attrs = try FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path)
+        guard let protection = attrs[.protectionKey] as? FileProtectionType else { return }
+        XCTAssertEqual(protection, .completeUntilFirstUserAuthentication, name)
+    }
+
     func testAFileIsCopiedUnderItsOwnNameWithItsType() throws {
         let stager = CaptureStager(directory: directory)
 
@@ -41,6 +49,16 @@ final class CaptureIntakeTests: XCTestCase {
         XCTAssertEqual("application/pdf", file.contentType)
         XCTAssertTrue(staged("Report (final) v2.pdf"))
         XCTAssertNotNil(UUID(uuidString: file.id))
+    }
+
+    /// A copy keeps the source's class, and a share's temp file is Complete. Complete is
+    /// unreadable with the phone locked, which is when the system's uploader runs.
+    /// macOS ignores NSFileProtectionKey (these tests run on the Mac); when the platform
+    /// stores a class, it must be the one `CaptureStore.create` already puts on the folder.
+    func testACopiedFileGetsTheProtectionTheUploadNeeds() throws {
+        let stager = CaptureStager(directory: directory)
+        let file = try XCTUnwrap(stager.stage(fileAt: try source("scan.pdf")))
+        try assertProtectedForUpload(file.name)
     }
 
     func testTwoFilesOfOneNameAreBothKept() throws {
@@ -108,6 +126,7 @@ final class CaptureIntakeTests: XCTestCase {
         XCTAssertEqual("image/jpeg", file.contentType)
         let written = try XCTUnwrap(CGImageSourceCreateWithURL(directory.appendingPathComponent("IMG_0001.jpg") as CFURL, nil))
         XCTAssertEqual(UTType.jpeg.identifier, CGImageSourceGetType(written) as String?)
+        try assertProtectedForUpload("IMG_0001.jpg")
     }
 
     func testBytesCalledHeicThatAreNotAnImageAreSentAsTheyAre() throws {

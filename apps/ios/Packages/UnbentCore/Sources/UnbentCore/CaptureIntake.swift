@@ -80,6 +80,7 @@ public final class CaptureStager: @unchecked Sendable {
             // So it becomes a JPEG here, on the one device that can certainly decode it.
             let name = CaptureNaming.uniquify(CaptureNaming.jpegName(given, index: index), used: &used)
             if Self.toJpeg(source, directory.appendingPathComponent(name)) {
+                CaptureStore.protectForUpload(directory.appendingPathComponent(name))
                 return CaptureJob.File(name: name, contentType: "image/jpeg")
             }
             // Not decodable after all: sent as it is, which stores it, rather than lost.
@@ -91,7 +92,11 @@ public final class CaptureStager: @unchecked Sendable {
             used: &used
         )
         do {
-            try FileManager.default.copyItem(at: source, to: directory.appendingPathComponent(name))
+            let dest = directory.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: source, to: dest)
+            // A copy keeps the source's class. A share's temp file is Complete, which
+            // the system's uploader cannot open with the phone locked. See CaptureStore.
+            CaptureStore.protectForUpload(dest)
         } catch {
             used.remove(name.lowercased())
             return nil
