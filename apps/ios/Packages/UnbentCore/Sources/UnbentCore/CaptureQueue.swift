@@ -363,6 +363,11 @@ public final class CaptureQueue: NSObject, @unchecked Sendable {
                 guard FileManager.default.fileExists(atPath: body.path) else {
                     return update(job.id) { $0.skip(id) }
                 }
+                // A capture staged by an earlier build may still be Complete. Setting
+                // this while the phone is unlocked is what lets the daemon read it after
+                // the next lock. Failed, the upload still goes; it may yet succeed
+                // while unlocked.
+                CaptureStore.protectForUpload(body)
                 request = try CaptureRequests.upload(file, of: job, bearer: bearer)
             }
             let task = session(home).uploadTask(with: request, fromFile: body)

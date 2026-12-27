@@ -142,6 +142,11 @@ final class CaptureStagingTests: XCTestCase {
         XCTAssertEqual([], store.jobIds())
     }
 
+    func testUploadProtectionIsUntilFirstUnlock() {
+        let protection = CaptureStore.uploadProtection[.protectionKey] as? FileProtectionType
+        XCTAssertEqual(protection, .completeUntilFirstUserAuthentication)
+    }
+
     func testAJobUntouchedForDaysIsSweptAndOneStillWaitingIsLeft() throws {
         let store = CaptureStore(container: container)
         let day: TimeInterval = 24 * 60 * 60

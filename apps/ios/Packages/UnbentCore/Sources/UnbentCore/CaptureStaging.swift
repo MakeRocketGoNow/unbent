@@ -177,6 +177,23 @@ public struct CaptureStore: Sendable {
         root.appendingPathComponent(jobId, isDirectory: true)
     }
 
+    /// Until first unlock, not Complete (readable only while the phone is unlocked).
+    /// The system's uploader reads these with the phone locked in a pocket.
+    ///
+    /// A directory's class is not inherited. `copyItem` keeps the source's, and a JPEG
+    /// ImageIO writes is Complete too, so every file the daemon will read has to have
+    /// this put on it after it lands (`protectForUpload`). The create JSON and the job
+    /// record already write it as a `Data.WritingOptions` flag.
+    public static let uploadProtection: [FileAttributeKey: Any] = [
+        .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+    ]
+
+    /// Puts [uploadProtection] on a file already on disk. A failure is not fatal: the
+    /// file is still there, and an upload while the phone is unlocked can still send it.
+    public static func protectForUpload(_ url: URL) {
+        try? FileManager.default.setAttributes(uploadProtection, ofItemAtPath: url.path)
+    }
+
     /// Makes the capture's directory, with the file protection an upload needs.
     ///
     /// Until first unlock, not the default of "while unlocked": the system uploads these
@@ -186,7 +203,7 @@ public struct CaptureStore: Sendable {
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            attributes: Self.uploadProtection
         )
         return directory
     }
