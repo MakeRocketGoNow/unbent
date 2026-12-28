@@ -248,6 +248,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             // Whether any file still needs its text extracted here. The server does it
             // itself where it can, and says so; the indexing job then has nothing to do.
             var needsIndex = false
+            // Files this attempt gave up on: a 413, a name the server will not take, or
+            // out of tries. The iOS app counts them the same way (`filesNotAdded`) so
+            // "Saved" can say some did not land, rather than implying they all did.
+            var filesLeftOut = 0
             names.forEachIndexed { i, name ->
                 val type = types.getOrElse(i) { "application/octet-stream" }
                 if (name in already) {
@@ -260,10 +264,18 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 val file = File(dir, name)
                 // A file missing from the cache cannot be recovered by retrying; skip it
                 // rather than failing the whole capture and losing the others.
-                if (file.exists()) {
+                if (!file.exists()) return@forEachIndexed
+                try {
                     val uploaded = api.uploadFile(noteId, file, name, type)
                     uploadedFile = true
                     if (IndexWorker.needsIndexing(listOf(type)) && !uploaded.indexedByServer) needsIndex = true
+                } catch (e: Exception) {
+                    // The note exists and the other files are fine. Giving the whole
+                    // capture up here deleted them and said "Could not save" about a
+                    // note that was on the server; this file alone is left out, and
+                    // "Saved" says so. The iOS app's `CaptureJob.handle` does the same.
+                    if (!leaveFileOut(e, attemptsSpent())) throw e
+                    filesLeftOut += 1
                 }
             }
 
@@ -276,7 +288,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             CaptureWork.resumeRefused(context, CaptureWork.roomShownBy(madeNote, uploadedFile, kept))
 
             // The page's own title where the server chose it: "Saved" names what landed.
-            CaptureNotifications.saved(context, jobId, noteTitle, noteId, clipped)
+            CaptureNotifications.saved(context, jobId, noteTitle, noteId, clipped, filesLeftOut)
             // This job's output is the indexing job's input: which note, and whether there
             // is anything left for it to do.
             Result.success(workDataOf(KEY_NOTE_ID to noteId, KEY_NEEDS_INDEX to needsIndex))
@@ -422,11 +434,32 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
          * is the server refusing the request as it stands (a file too large, a name it
          * will not take). Not 401 or 402, which are the session's and the plan's and are
          * decided before this, nor 408 (a timeout) and 429 ("later"). The iOS app's
-         * `CaptureJob.isPermanent`, used here only for a kept capture: a share made a
-         * minute ago is given up on after four tries either way.
+         * `CaptureJob.isPermanent`. A kept capture is given up on for one of these; a
+         * share made a minute ago leaves that file out and keeps the rest
+         * ([leaveFileOut]).
          */
         internal fun isPermanent(e: ApiException): Boolean =
             e.status in 400..499 && e.status !in setOf(401, 402, 408, 429)
+
+        /**
+         * Whether this file's failure should leave it out of the capture rather than
+         * failing the whole job. The note already exists by then, and [giveUp] would
+         * delete the remaining files that have not been uploaded yet, which is how a
+         * scanner share of three PDFs lost the third when the second was over the cap.
+         * The iOS app marks that file failed and continues (`CaptureJob.handle`).
+         *
+         * A 4xx the server will not change its mind about is left out on the first
+         * answer. A 401, a 402 and a 503 that asked for time are the session's, the
+         * plan's and the server's, and are decided for the capture as a whole. Anything
+         * else is retried with the job; on the last attempt it is left out so the files
+         * behind it still go.
+         */
+        internal fun leaveFileOut(err: Exception, attemptsSpent: Int): Boolean {
+            val e = err as? ApiException ?: return attemptsSpent >= MAX_ATTEMPTS
+            if (e.status == 401 || CaptureRefusal.of(e) != null || waitsOut(e)) return false
+            if (isPermanent(e)) return true
+            return attemptsSpent >= MAX_ATTEMPTS
+        }
 
         /**
          * The address a share is, when it is one web address and nothing else: what the

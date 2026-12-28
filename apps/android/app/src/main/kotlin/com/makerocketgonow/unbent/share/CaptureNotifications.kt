@@ -87,13 +87,29 @@ object CaptureNotifications {
      * a note holding its link: the one word that tells a person which of the two they got
      * is the one the notification leads with. A link that fell back to the plain note is
      * "Saved", as before, and honestly so.
+     *
+     * [missing] is how many files were left out (over the cap, a name the server will
+     * not take, out of tries). The rest of the capture landed, so this is still Saved,
+     * with the count in the title the iOS app uses. Zero is the usual case.
      */
-    fun saved(context: Context, jobId: String, title: String, noteId: String, clipped: Boolean = false) {
+    fun saved(
+        context: Context,
+        jobId: String,
+        title: String,
+        noteId: String,
+        clipped: Boolean = false,
+        missing: Int = 0,
+    ) {
+        val heading = when {
+            missing > 0 -> context.resources.getQuantityString(R.plurals.saved_missing, missing, missing)
+            clipped -> context.getString(R.string.clipped)
+            else -> context.getString(R.string.saved)
+        }
         post(
             context, jobId,
             builder(context, title)
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-                .setContentTitle(context.getString(if (clipped) R.string.clipped else R.string.saved))
+                .setContentTitle(heading)
                 .setContentIntent(openNote(context, noteId))
                 .setAutoCancel(true),
         )
