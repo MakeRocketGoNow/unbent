@@ -103,4 +103,35 @@ class UploadWorkerTest {
             assertFalse("$status", UploadWorker.isPermanent(ApiException(status, "x")))
         }
     }
+
+    // One file's refusal is not the rest of the share's. The iOS app's
+    // `testAFileOutOfTriesIsLeftOutAndTheRestOfTheCaptureGoesOn`.
+
+    @Test
+    fun `a file the server will not take is left out on the first answer`() {
+        assertTrue(UploadWorker.leaveFileOut(ApiException(413, "too large"), attemptsSpent = 0))
+        assertTrue(UploadWorker.leaveFileOut(ApiException(400, "bad name"), attemptsSpent = 0))
+    }
+
+    @Test
+    fun `a session, a plan or a server asking for time is still the whole capture's`() {
+        assertFalse(UploadWorker.leaveFileOut(ApiException(401, "unauthorized"), attemptsSpent = 0))
+        assertFalse(UploadWorker.leaveFileOut(ApiException(401, "unauthorized"), attemptsSpent = 4))
+        assertFalse(
+            UploadWorker.leaveFileOut(
+                ApiException(402, "full", """{"code":"STORAGE_FULL","of":"files"}"""),
+                attemptsSpent = 0,
+            ),
+        )
+        assertFalse(UploadWorker.leaveFileOut(ApiException(503, "busy", retryAfter = "60"), attemptsSpent = 4))
+    }
+
+    @Test
+    fun `an ordinary failure is retried with the job and left out only on the last attempt`() {
+        assertFalse(UploadWorker.leaveFileOut(ApiException(500, "broken"), attemptsSpent = 0))
+        assertFalse(UploadWorker.leaveFileOut(ApiException(500, "broken"), attemptsSpent = 3))
+        assertTrue(UploadWorker.leaveFileOut(ApiException(500, "broken"), attemptsSpent = 4))
+        assertFalse(UploadWorker.leaveFileOut(java.io.IOException("radio"), attemptsSpent = 0))
+        assertTrue(UploadWorker.leaveFileOut(java.io.IOException("radio"), attemptsSpent = 4))
+    }
 }

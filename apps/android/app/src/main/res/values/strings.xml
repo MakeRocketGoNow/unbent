@@ -106,6 +106,16 @@
     <string name="saving">Saving to Unbent…</string>
     <string name="save_waiting">Unbent is busy. Will try again later</string>
     <string name="saved">Saved to Unbent</string>
+    <!--
+      One file of a multi-file share was refused for good (over the cap, a name the
+      server will not take) or ran out of tries. The rest landed, so this is not
+      "Could not save": that used to delete the files that had not been uploaded yet.
+      The iOS app's words (`CaptureNotifications.saved`).
+    -->
+    <plurals name="saved_missing">
+        <item quantity="one">Saved, but %d file could not be added</item>
+        <item quantity="other">Saved, but %d files could not be added</item>
+    </plurals>
     <!-- The page itself was read and kept, as against a note holding its link ("Saved"). -->
     <string name="clipped">Page clipped to Unbent</string>
     <string name="save_failed">Could not save to Unbent</string>
