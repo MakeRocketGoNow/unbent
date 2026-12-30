@@ -2235,6 +2235,51 @@ describe('a file added to a note', () => {
     expect(root.paths()).toEqual(['unbent-files-u1/pending/n1/photo-2.jpg', 'unbent-files-u1/pending/n1/photo.jpg']);
   });
 
+  /**
+   * Drop, paste and Attach each start `insertUploads` without waiting for the last one,
+   * and a second tab's call is the same `uploadFile` on the holder. Two screenshots
+   * named `image.png` in flight used to pick that name independently, write the same
+   * shelf path, and leave the first paste's bytes gone. Sequential adds already suffix
+   * `-2`; these two must as well, even though neither row exists yet when the other
+   * asks.
+   */
+  it('gives each of two queued files the same name a shelf of its own when they overlap', async () => {
+    const { lib, fake, engine, landPull } = library([row('n1')]);
+    setReachableForTests(false);
+    const [a, b] = await Promise.all([
+      actions.uploadFile('n1', photo('photo.jpg', 'first paste')),
+      actions.uploadFile('n1', photo('photo.jpg', 'second paste')),
+    ]);
+    expect([a.path, b.path].sort()).toEqual(['files/photo-2.jpg', 'files/photo.jpg']);
+    await tick();
+    expect(files(lib).map((f) => f.filename).sort()).toEqual(['photo-2.jpg', 'photo.jpg']);
+    expect(root.paths()).toEqual(['unbent-files-u1/pending/n1/photo-2.jpg', 'unbent-files-u1/pending/n1/photo.jpg']);
+
+    const pending = await (await (await root.getDirectoryHandle('unbent-files-u1')).getDirectoryHandle('pending')).getDirectoryHandle('n1');
+    const texts = Object.fromEntries(
+      await Promise.all(
+        ['photo.jpg', 'photo-2.jpg'].map(async (name) => [
+          name,
+          await (await (await pending.getFileHandle(name)).getFile()).text(),
+        ]),
+      ),
+    );
+    expect(new Set(Object.values(texts))).toEqual(new Set(['first paste', 'second paste']));
+
+    setReachableForTests(true);
+    vi.mocked(api.uploadFile).mockImplementation(async (_n, f) => answer(f.name));
+    for (let i = 0; i < 2; i += 1) {
+      const replay = fake.replayOne();
+      await vi.waitFor(() => expect(engine.pull).toHaveBeenCalled());
+      landPull();
+      expect(await replay).toBe('done');
+      engine.pull.mockClear();
+    }
+    const sent = vi.mocked(api.uploadFile).mock.calls.map(([, f]) => f as File);
+    expect(sent.map((f) => f.name).sort()).toEqual(['photo-2.jpg', 'photo.jpg']);
+    expect(new Set(await Promise.all(sent.map((f) => f.text())))).toEqual(new Set(['first paste', 'second paste']));
+  });
+
   it('refuses up front what the server would refuse later: a file over the cap, a name it does not take', async () => {
     const { fake } = library([row('n1')]);
     setReachableForTests(false);

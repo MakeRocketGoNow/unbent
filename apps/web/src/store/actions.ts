@@ -2306,6 +2306,32 @@ export async function tagNotes(ids: string[], change: { add?: string[]; remove?:
 }
 
 /**
+ * Names a queued upload has claimed on a note but not yet inserted as a row.
+ * `claimPendingFilename` holds them across the `writeFile` await so a second
+ * call in flight does not pick the same shelf path.
+ */
+const pendingFilenames = new Map<string, Set<string>>();
+
+function claimPendingFilename(lib: WritableLibrary, noteId: string, desired: string): string {
+  const held = pendingFilenames.get(noteId);
+  const taken = [
+    ...[...lib.attachments.values()].filter((a) => a.noteId === noteId).map((a) => a.filename),
+    ...(held ?? []),
+  ];
+  const filename = availableFilename(taken, desired);
+  if (held) held.add(filename);
+  else pendingFilenames.set(noteId, new Set([filename]));
+  return filename;
+}
+
+function releasePendingFilename(noteId: string, filename: string): void {
+  const held = pendingFilenames.get(noteId);
+  if (!held) return;
+  held.delete(filename);
+  if (held.size === 0) pendingFilenames.delete(noteId);
+}
+
+/**
  * Adds a file to a note, and answers with where the note should link it.
  *
  * With a connection and nothing of the note's waiting, this is the request it always
@@ -2370,20 +2396,35 @@ export async function uploadFile(noteId: string, file: File, attachmentId: strin
     throw new Error('Not enough room on this device to keep the file until it can upload');
   }
 
-  const taken = [...lib.attachments.values()].filter((a) => a.noteId === noteId).map((a) => a.filename);
-  const filename = availableFilename(taken, named);
+  /*
+   * The row that makes this name taken is inserted only after the shelf write, and
+   * `writeFile` is an await, so two pastes of `image.png` in flight (drop, paste and
+   * Attach each start without waiting for the last; a second tab is the same call on
+   * the holder) both saw the name free, both wrote `pending/<note>/image.png`, and
+   * replay deleted the one file after the first send. Claiming here, before that
+   * await, is enough: JavaScript does not interleave between the claim and the yield,
+   * so the other call gets `-2` the way two sequential pastes always did. Inserting
+   * the row first would leave a failed write as a queued upload with no bytes, which
+   * replay would report as gone from this device. The claim is released once the row
+   * is in, or the write has failed, so a retry can reuse the name.
+   */
+  const filename = claimPendingFilename(lib, noteId, named);
   const contentType = file.type || 'application/octet-stream';
   // Again for the ways here that were not known at the start; a second ask is free.
   askToPersist();
-  await writeFile(lib.userId, 'pending', noteId, filename, file);
-  const upload: Upload = { noteId, attachmentId, filename, contentType, size: file.size };
-  const queued = queue(lib, 'uploadFile', upload as unknown as Record<string, unknown>, () => {
-    lib.attachments.insert({ id: attachmentId, noteId, filename, contentType, size: file.size, hasText: false, createdAt: Date.now(), pending: true });
-  });
-  lib.outbox.trackUpload(attachmentId, { ...queued, upload });
-  // `server`: whoever reads this file's text does so when the upload goes through
-  // (`onUploaded`), not now, when there is no server to give the text to.
-  return { filename, contentType, size: file.size, path: `files/${filename}`, indexing: 'server' };
+  try {
+    await writeFile(lib.userId, 'pending', noteId, filename, file);
+    const upload: Upload = { noteId, attachmentId, filename, contentType, size: file.size };
+    const queued = queue(lib, 'uploadFile', upload as unknown as Record<string, unknown>, () => {
+      lib.attachments.insert({ id: attachmentId, noteId, filename, contentType, size: file.size, hasText: false, createdAt: Date.now(), pending: true });
+    });
+    lib.outbox.trackUpload(attachmentId, { ...queued, upload });
+    // `server`: whoever reads this file's text does so when the upload goes through
+    // (`onUploaded`), not now, when there is no server to give the text to.
+    return { filename, contentType, size: file.size, path: `files/${filename}`, indexing: 'server' };
+  } finally {
+    releasePendingFilename(noteId, filename);
+  }
 }
 
 /**
