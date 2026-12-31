@@ -111,8 +111,11 @@ export function useAutosave<T>(
    * refused as a conflict with the tab's own typing. That takes only a save slower than the
    * debounce: a phone on a poor connection, a store waking up. One at a time also means
    * saves arrive in the order they were typed.
+   *
+   * With the snapshot it carries: what the server is about to hold, if it lands. One ref
+   * for the two, so that neither can be set or cleared without the other.
    */
-  const inFlight = useRef<Promise<void> | null>(null);
+  const inFlight = useRef<{ run: Promise<void>; snapshot: Snapshot<T> } | null>(null);
 
   /** One save of one snapshot, start to finish. Never throws: a failure is state. */
   const write = useCallback(
@@ -183,13 +186,13 @@ export function useAutosave<T>(
    */
   const send = useCallback(
     async (next: Snapshot<T>) => {
-      while (inFlight.current) await inFlight.current;
+      while (inFlight.current) await inFlight.current.run;
       const run = write(next);
-      inFlight.current = run;
+      inFlight.current = { run, snapshot: next };
       try {
         await run;
       } finally {
-        if (inFlight.current === run) inFlight.current = null;
+        if (inFlight.current?.run === run) inFlight.current = null;
       }
     },
     [write],
@@ -202,12 +205,35 @@ export function useAutosave<T>(
     }
     // Waited out before `pending` is read, so this flush sends the newest value, against
     // the copy the save before it came back with.
-    while (inFlight.current) await inFlight.current;
+    while (inFlight.current) await inFlight.current.run;
     const next = pending.current;
     if (next === null) return;
     pending.current = null;
     await send(next);
   }, [send]);
+
+  /**
+   * Drops whatever is waiting to be saved, and any failed save waiting to be retried.
+   *
+   * For a caller that has decided the draft is not to be written at all: the editor's
+   * "Reload" on a conflict, which replaces the typing with the other device's version.
+   * Re-seeding alone is not enough: a new `resetKey` flushes what is pending, which would
+   * send the very text being discarded. The epoch moves too, so a save still in flight
+   * that fails afterwards does not put its snapshot back.
+   *
+   * Also called by the effect below, when an edit is typed back to the baseline before it
+   * goes out: the same forgetting, for a draft that has nothing left to write.
+   */
+  const discard = useCallback(() => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    pending.current = null;
+    epoch.current++;
+    setState('idle');
+    setError(null);
+  }, []);
 
   useEffect(() => {
     const noteChanged = !baseline.current || baseline.current.key !== resetKey;
@@ -242,8 +268,32 @@ export function useAutosave<T>(
     if (!enabled) return;
     const seeded = baseline.current;
     if (!seeded) return;
-    // Re-seeding the same note with the same content (a refetch) is not an edit either.
-    if (Object.is(seeded.value, value)) return;
+    if (Object.is(seeded.value, value)) {
+      /*
+         The baseline again. Usually that is nothing: a re-seed of the same note with the
+         same content (a refetch) is not an edit. But a string comes back to its baseline
+         by being typed back (a notebook's name changed and put right), and then what
+         happened in between matters. Both of these were once read as "nothing to do":
+
+         The edit being taken back is already on its way. The server is about to hold it,
+         so the baseline is an edit of that, and goes out after it like any other. Left
+         unsent, the field said "Acme" over a stored "Acme 2". Only a save of this note
+         counts: one still out for the note before it says nothing about this seed, and
+         queueing on its account would write a note that was merely opened.
+
+         The edit is still waiting out the delay. Then it is simply gone, and so is its
+         snapshot. Left in `pending` with its timer cleared, the head stayed on "Unsaved"
+         and the next flush (leaving the page, hiding the tab) wrote the name that had
+         been taken back. `discard` is that, epoch and all, so a failed save does not
+         restore it.
+      */
+      const out = inFlight.current?.snapshot ?? null;
+      const takesBackWhatIsOut = out !== null && out.key === resetKey && !Object.is(out.value, value);
+      if (!takesBackWhatIsOut) {
+        if (pending.current !== null) discard();
+        return;
+      }
+    }
 
     pending.current = { value, save: saveRef.current, epoch: ++epoch.current, key: resetKey };
     setState('dirty');
@@ -254,7 +304,7 @@ export function useAutosave<T>(
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [value, delay, enabled, flush, send, resetKey]);
+  }, [value, delay, enabled, flush, send, discard, resetKey]);
 
   // Flush on tab hide and on unmount so leaving the page never drops the last edit.
   useEffect(() => {
@@ -267,26 +317,6 @@ export function useAutosave<T>(
       void flush();
     };
   }, [flush]);
-
-  /**
-   * Drops whatever is waiting to be saved, and any failed save waiting to be retried.
-   *
-   * For a caller that has decided the draft is not to be written at all: the editor's
-   * "Reload" on a conflict, which replaces the typing with the other device's version.
-   * Re-seeding alone is not enough: a new `resetKey` flushes what is pending, which would
-   * send the very text being discarded. The epoch moves too, so a save still in flight
-   * that fails afterwards does not put its snapshot back.
-   */
-  const discard = useCallback(() => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    pending.current = null;
-    epoch.current++;
-    setState('idle');
-    setError(null);
-  }, []);
 
   return { state, error, flush, discard };
 }

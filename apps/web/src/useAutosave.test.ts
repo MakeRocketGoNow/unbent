@@ -549,3 +549,110 @@ describe('useAutosave after a switch with two saves of the old note still to lan
     expect(save).toHaveBeenCalledTimes(2);
   });
 });
+
+/*
+   A value put back to exactly the baseline. A draft that is an object never does this
+   (every edit is a new one), but a string does: a notebook's name typed and taken back.
+   "Same as the baseline" was read as "nothing to do" whatever had happened in between.
+*/
+describe('useAutosave with a value put back to what it was', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('saves it when the edit it takes back is already on its way', async () => {
+    let land: () => void = () => {};
+    const save = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(({ value }) => useAutosave(value, save, { delay: 10, resetKey: 'nb-1' }), {
+      initialProps: { value: 'Acme' },
+    });
+
+    rerender({ value: 'Acme 2' });
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    expect(save).toHaveBeenCalledWith('Acme 2');
+    rerender({ value: 'Acme' });
+    await act(async () => {
+      land();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith('Acme');
+  });
+
+  it('does not put the edit back when its save fails after it was taken back', async () => {
+    let fail: (err: Error) => void = () => {};
+    const save = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(({ value }) => useAutosave(value, save, { delay: 10, resetKey: 'nb-1' }), {
+      initialProps: { value: 'Acme' },
+    });
+
+    rerender({ value: 'Acme 2' });
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    rerender({ value: 'Acme' });
+    await act(async () => {
+      fail(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(save.mock.calls.map((c) => c[0])).toEqual(['Acme 2', 'Acme']);
+  });
+
+  it('writes nothing for one taken back while the note before it is still saving', async () => {
+    // The save that is out is another note's. It says nothing about this one, and
+    // counting it would save a note that was typed in and put right before the delay.
+    let land: () => void = () => {};
+    const save = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(({ value, resetKey }) => useAutosave(value, save, { delay: 10, resetKey }), {
+      initialProps: { value: 'Acme', resetKey: 'nb-1' },
+    });
+
+    rerender({ value: 'Acme 2', resetKey: 'nb-1' });
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    rerender({ value: 'Globex', resetKey: 'nb-2' });
+    rerender({ value: 'Globex 2', resetKey: 'nb-2' });
+    rerender({ value: 'Globex', resetKey: 'nb-2' });
+    await act(async () => {
+      land();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(save.mock.calls.map((c) => c[0])).toEqual(['Acme 2']);
+  });
+
+  it('forgets an edit taken back before it was sent, and writes nothing on leaving', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender, unmount } = renderHook(
+      ({ value }) => useAutosave(value, save, { delay: 10, resetKey: 'nb-1' }),
+      { initialProps: { value: 'Acme' } },
+    );
+
+    rerender({ value: 'Acme 2' });
+    expect(result.current.state).toBe('dirty');
+    rerender({ value: 'Acme' });
+    expect(result.current.state).toBe('idle');
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(save).not.toHaveBeenCalled();
+  });
+});

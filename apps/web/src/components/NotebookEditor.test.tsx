@@ -118,6 +118,85 @@ describe('NotebookEditor', () => {
     expect(api.updateNotebook).toHaveBeenCalledTimes(1);
   });
 
+  /*
+     The hook queues the revert behind the save still out, and it runs with the render it
+     was typed in, where the saved name is still the old one. Measured against that, the
+     revert looked like no change and the server kept the name that had been taken back.
+  */
+  it('saves a name put back while the rename is still on its way', async () => {
+    let land: () => void = () => {};
+    vi.mocked(api.updateNotebook).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Receipts 2' } });
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    fireEvent.change(field, { target: { value: 'Receipts' } });
+    await act(async () => land());
+
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenLastCalledWith('nb1', { name: 'Receipts' }), { timeout: 3000 });
+    expect(api.updateNotebook).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the name put back even when the rename it follows failed', async () => {
+    // The rename may have landed with only its answer lost, so what the server holds is
+    // not known, and the name on screen is sent rather than assumed to be there already.
+    let fail: (err: Error) => void = () => {};
+    vi.mocked(api.updateNotebook).mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)));
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Receipts 2' } });
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    fireEvent.change(field, { target: { value: 'Receipts' } });
+    await act(async () => fail(new Error('offline')));
+
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenLastCalledWith('nb1', { name: 'Receipts' }), { timeout: 3000 });
+  });
+
+  it('does not take a space typed after the name for an edit', async () => {
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Receipts ' } });
+    expect(field.value).toBe('Receipts ');
+    expect(screen.queryByText('Unsaved')).toBeNull();
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(api.updateNotebook).not.toHaveBeenCalled();
+  });
+
+  it('still knows its own rename when a refresh brings only a new purpose', async () => {
+    const { client } = mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Receipts 2' } });
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenCalledWith('nb1', { name: 'Receipts 2' }), { timeout: 3000 });
+    // A pull read before the rename and applied after it: the purpose is news, the name is old.
+    await act(async () => {
+      client.setQueryData(keys.notebooks(), {
+        notebooks: [{ id: 'nb1', name: 'Receipts', count: 3, fields: fields.length, purpose: 'Things bought', emoji: null }],
+        unfiled: 0,
+      });
+    });
+    fireEvent.change(field, { target: { value: 'Receipts' } });
+
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenLastCalledWith('nb1', { name: 'Receipts' }), { timeout: 3000 });
+  });
+
+  it('saves a purpose put back while its save is still on its way', async () => {
+    let land: () => void = () => {};
+    vi.mocked(api.updateNotebook).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+    mount();
+    const field = (await screen.findByLabelText(/^Purpose/)) as HTMLTextAreaElement;
+
+    fireEvent.change(field, { target: { value: 'Things bought' } });
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    fireEvent.change(field, { target: { value: '' } });
+    await act(async () => land());
+
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenLastCalledWith('nb1', { purpose: null }), { timeout: 3000 });
+  });
+
   it('shows the note editor save words as the name is edited', async () => {
     mount();
     const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
