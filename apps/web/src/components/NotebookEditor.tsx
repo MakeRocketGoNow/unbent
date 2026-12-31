@@ -219,42 +219,47 @@ export function NotebookEditor({ notebookId, onChanged, onDeleted }: NotebookEdi
   const seeded = notebook !== undefined && nameDraft !== null && purposeDraft !== null;
 
   /**
-   * Saves the name when it is a real, valid change. An empty or unseeded draft, or one equal
-   * to the saved name, is `'unchanged'`: the hook's honest no-op, so a name typed back to
-   * itself never 409s against its own row and the indicator does not flash a false Saved. A
-   * clash throws, which the hook surfaces as the error the header shows.
+   * Saves the name when it is a valid one. Whether it changed is the hook's question, and
+   * is not asked again here against the saved name. It used to be, and a save can run
+   * with the closure of an older render: a name changed to "Acme 2" and typed back to
+   * "Acme" while that save was out was queued from a render where the saved name was
+   * still "Acme", compared equal, answered `'unchanged'`, and the server kept "Acme 2"
+   * under a field that said "Acme". A second record of what the server holds, kept in
+   * step with the hook's, was tried and dropped: it had to guess after a save whose
+   * answer was lost, and after a refresh that brought one value new and the other old.
+   *
+   * The server does not refuse a notebook its own name (the clash it looks for is with
+   * another notebook), so a save the hook sends needlessly, the original name retyped
+   * after an empty one, costs a request and nothing else. A clash throws, which the hook
+   * surfaces as the error the header shows.
    */
   const saveName = useCallback(
     async (draft: string | null): Promise<void | 'unchanged'> => {
       const parsed = notebookNameSchema.safeParse(draft ?? '');
-      if (!parsed.success || parsed.data === savedName) return 'unchanged';
+      if (!parsed.success) return 'unchanged';
       await api.updateNotebook(notebookId, { name: parsed.data });
       onChanged();
     },
-    [notebookId, savedName, onChanged],
+    [notebookId, onChanged],
   );
 
-  /**
-   * Saves the purpose when it changed. A blank draft clears it to `null` rather than storing
-   * an empty string; a draft equal to the saved purpose is `'unchanged'`. The comparison is
-   * on trimmed text, so a space typed and removed is not a save.
-   */
+  /** Saves the purpose. A blank one clears it to `null` rather than storing an empty string. */
   const savePurpose = useCallback(
     async (draft: string | null): Promise<void | 'unchanged'> => {
       if (draft === null) return 'unchanged';
-      const next = draft.trim();
-      if (next === savedPurpose.trim()) return 'unchanged';
-      await api.updateNotebook(notebookId, { purpose: next.length > 0 ? next : null });
+      await api.updateNotebook(notebookId, { purpose: draft === '' ? null : draft });
       onChanged();
     },
-    [notebookId, savedPurpose, onChanged],
+    [notebookId, onChanged],
   );
 
-  const { state: nameState, error: nameError, flush: flushName } = useAutosave(nameDraft, saveName, {
+  // Trimmed on the way in: both are stored without the spaces around them, so to the hook
+  // a typed space is the same string, and not an edit.
+  const { state: nameState, error: nameError, flush: flushName } = useAutosave(nameDraft?.trim() ?? null, saveName, {
     enabled: seeded,
     resetKey: notebookId,
   });
-  const { state: purposeState, error: purposeError } = useAutosave(purposeDraft, savePurpose, {
+  const { state: purposeState, error: purposeError } = useAutosave(purposeDraft?.trim() ?? null, savePurpose, {
     enabled: seeded,
     resetKey: notebookId,
   });

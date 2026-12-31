@@ -76,13 +76,17 @@ function outbox(onAck: (l: Ack) => void) {
   } as unknown as Outbox;
 }
 
-function mount() {
+/**
+ * The workspace on a note. A filed one is mounted with no notebooks query seeded: its
+ * notebook and fields come from the library the test installed.
+ */
+function mount(note: Note = server) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(keys.attachments(server.id), []);
+  client.setQueryData(keys.attachments(note.id), []);
   client.setQueryData(keys.tags(), []);
   client.setQueryData(keys.config(), { providers: [], autofill: false });
-  client.setQueryData(keys.notebooks(), { notebooks: [], unfiled: 1 });
-  const rootRoute = createRootRoute({ component: () => <Workspace noteId={server.id} /> });
+  if (note.notebook === null) client.setQueryData(keys.notebooks(), { notebooks: [], unfiled: 1 });
+  const rootRoute = createRootRoute({ component: () => <Workspace noteId={note.id} /> });
   const notesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notes' });
   const router = createRouter({
     routeTree: rootRoute.addChildren([notesRoute]),
@@ -94,6 +98,7 @@ function mount() {
       <RouterProvider router={router as any} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const title = () => screen.findByPlaceholderText<HTMLInputElement>('Untitled');
@@ -208,26 +213,6 @@ describe('a save that left a half-typed field out of the patch', () => {
     ],
   };
 
-  function mountReceipts() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    client.setQueryData(keys.attachments(receipt.id), []);
-    client.setQueryData(keys.tags(), []);
-    client.setQueryData(keys.config(), { providers: [], autofill: false });
-    const rootRoute = createRootRoute({ component: () => <Workspace noteId={receipt.id} /> });
-    const notesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notes' });
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([notesRoute]),
-      history: createMemoryHistory({ initialEntries: ['/'] }),
-    });
-    render(
-      <QueryClientProvider client={client}>
-        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-        <RouterProvider router={router as any} />
-      </QueryClientProvider>,
-    );
-    return client;
-  }
-
   beforeEach(() => {
     lib.uninstall();
     const { tags: _t, notebook: _n, ...row } = receipt;
@@ -259,7 +244,7 @@ describe('a save that left a half-typed field out of the patch', () => {
   it('keeps the half-typed value after the title save comes back', async () => {
     vi.mocked(useOutbox).mockReturnValue(outbox(() => {}));
     vi.mocked(api.updateNote).mockImplementation(async (_id, patch) => ({ ...receipt, ...patch, updatedAt: 101 }) as Note);
-    mountReceipts();
+    mount(receipt);
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -306,7 +291,7 @@ describe('a save that left a half-typed field out of the patch', () => {
     let ack: Ack = () => {};
     vi.mocked(useOutbox).mockReturnValue(outbox((l) => (ack = l)));
     vi.mocked(api.updateNote).mockImplementation(async (_id, patch) => ({ ...receipt, fields: [], ...patch, updatedAt: 102 }) as Note);
-    mountReceipts();
+    mount(receipt);
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -322,7 +307,7 @@ describe('a save that left a half-typed field out of the patch', () => {
   it('keeps the half-typed value when the feed brings another device’s copy', async () => {
     vi.mocked(useOutbox).mockReturnValue(outbox(() => {}));
     vi.mocked(api.updateNote).mockImplementation(async (_id, patch) => ({ ...receipt, ...patch, updatedAt: 101 }) as Note);
-    const stop = installLibraryQueries(mountReceipts());
+    const stop = installLibraryQueries(mount(receipt));
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -346,7 +331,7 @@ describe('a save that left a half-typed field out of the patch', () => {
     vi.mocked(api.updateNote)
       .mockRejectedValueOnce(new NoteChangedError(theirs))
       .mockImplementation(async (_id, patch) => ({ ...theirs, ...patch, updatedAt: 201 }) as Note);
-    mountReceipts();
+    mount(receipt);
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -392,7 +377,7 @@ describe('a save that left a half-typed field out of the patch', () => {
     lib = installTestLibrary({ notes: [{ ...row, notebookId: 'nb-receipts', tagIds: [], files: [] }], notebooks: [notebook] });
     vi.mocked(useOutbox).mockReturnValue(outbox(() => {}));
     vi.mocked(api.updateNote).mockImplementation(async (_id, patch) => ({ ...receipt, fields: [], ...patch, updatedAt: 101 }) as Note);
-    const stop = installLibraryQueries(mountReceipts());
+    const stop = installLibraryQueries(mount(receipt));
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -413,7 +398,7 @@ describe('a save that left a half-typed field out of the patch', () => {
   it('lets go of a half-typed value whose field is only carried from another notebook', async () => {
     vi.mocked(useOutbox).mockReturnValue(outbox(() => {}));
     vi.mocked(api.updateNote).mockImplementation(async (_id, patch) => ({ ...receipt, ...patch, updatedAt: 101 }) as Note);
-    const stop = installLibraryQueries(mountReceipts());
+    const stop = installLibraryQueries(mount(receipt));
 
     await type('Trip notes, lunch');
     const amount = await screen.findByLabelText<HTMLInputElement>('Amount');
@@ -426,5 +411,68 @@ describe('a save that left a half-typed field out of the patch', () => {
     expect(screen.getByText('from Receipts')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy(), { timeout: 3000 });
     stop();
+  });
+});
+
+/*
+   A field is stored without the spaces around it, and the save goes out in the pause
+   after a word. The answer must not take that space from under the caret, by either
+   road: the server's own answer to the save, or the outbox's acknowledgement after it.
+   The field keeps the typed text to itself and gives the draft the trimmed value
+   (`NoteFields.tsx`), so the save carries no space for an answer to disagree with.
+*/
+describe('a save that came back with a field trimmed', () => {
+  const merchantId = '22222222-2222-2222-2222-222222222222';
+  const merchant = (value: string) => ({
+    fieldId: merchantId,
+    name: 'Merchant',
+    type: 'text' as const,
+    value,
+    notebookId: 'nb-receipts',
+    notebook: 'Receipts',
+  });
+  const receipt: Note = { ...server, notebook: 'Receipts', fields: [merchant('Acme')] };
+
+  beforeEach(() => {
+    lib.uninstall();
+    const { tags: _t, notebook: _n, ...row } = receipt;
+    lib = installTestLibrary({
+      notes: [{ ...row, notebookId: 'nb-receipts', tagIds: [], files: [] }],
+      notebooks: [
+        {
+          id: 'nb-receipts',
+          name: 'Receipts',
+          purpose: null,
+          emoji: null,
+          fieldDefs: [
+            { id: merchantId, notebookId: 'nb-receipts', name: 'Merchant', type: 'text', options: [], scale: null, currency: null, position: 0 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('keeps the space typed after a word, so the next word does not join it', async () => {
+    let ack: Ack = () => {};
+    vi.mocked(useOutbox).mockReturnValue(outbox((l) => (ack = l)));
+    // The server, storing the value as it does: trimmed.
+    const saved: Note = { ...receipt, fields: [merchant('Acme Hardware')], updatedAt: 101 };
+    vi.mocked(api.updateNote).mockResolvedValue(saved);
+    mount(receipt);
+
+    const field = await screen.findByLabelText<HTMLInputElement>('Merchant');
+    await act(async () => {
+      fireEvent.change(field, { target: { value: 'Acme Hardware ' } });
+    });
+    await waitFor(() => expect(api.updateNote).toHaveBeenCalled(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+    expect(screen.getByLabelText<HTMLInputElement>('Merchant').value).toBe('Acme Hardware ');
+
+    expect(vi.mocked(api.updateNote).mock.calls[0]?.[1]).toMatchObject({ fields: { [merchantId]: 'Acme Hardware' } });
+
+    const sent = { ...seedFrom(receipt), fields: { [merchantId]: 'Acme Hardware' } };
+    await act(async () => ack(receipt.id, saved, sent));
+    expect(screen.getByLabelText<HTMLInputElement>('Merchant').value).toBe('Acme Hardware ');
+    expect(screen.getByText('Saved')).toBeTruthy();
   });
 });

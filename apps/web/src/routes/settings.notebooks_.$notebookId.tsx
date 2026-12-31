@@ -24,6 +24,10 @@ function NotebookEditorRoute() {
   const navigate = useNavigate();
   return (
     <NotebookEditor
+      // One editor per notebook. Its name and purpose drafts are seeded once, so the same
+      // instance handed another notebook would go on showing the first one's; a new one
+      // starts clean, and the old one's unmount saves whatever it was still holding.
+      key={notebookId}
       notebookId={notebookId}
       onChanged={() => {
         void queryClient.invalidateQueries({ queryKey: keys.notebookFields(notebookId) });

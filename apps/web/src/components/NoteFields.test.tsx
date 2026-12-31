@@ -114,6 +114,62 @@ describe('NoteFields', () => {
   });
 
   /*
+     A value is stored trimmed, so the draft is given the trimmed text and the input keeps
+     what was typed to itself. A draft holding "Acme " got "Acme" back from its save, and
+     the space went from under the caret.
+  */
+  it('keeps a typed space in the input and out of the draft', () => {
+    const { onChange, rerender } = mount({ values: { 'f-text': 'Acme' } });
+    const again = (value: string | null) => (
+      <NoteFields
+        definitions={defs}
+        values={{ 'f-text': value }}
+        carried={[]}
+        notebookId="nb1"
+        onChange={onChange}
+        onAddField={vi.fn(async () => {})}
+      />
+    );
+
+    // The space is the same value: shown, and not reported as an edit.
+    fireEvent.change(input('Merchant'), { target: { value: 'Acme ' } });
+    expect(input('Merchant').value).toBe('Acme ');
+    expect(onChange).not.toHaveBeenCalled();
+
+    // The next word is, and the draft coming back trimmed leaves the typing as it is.
+    fireEvent.change(input('Merchant'), { target: { value: 'Acme Hardware ' } });
+    expect(onChange).toHaveBeenLastCalledWith('f-text', 'Acme Hardware');
+    rerender(again('Acme Hardware'));
+    expect(input('Merchant').value).toBe('Acme Hardware ');
+
+    // Leaving the field lets the stored form back.
+    fireEvent.blur(input('Merchant'));
+    expect(input('Merchant').value).toBe('Acme Hardware');
+  });
+
+  it('reports a field typed down to spaces as cleared', () => {
+    const { onChange } = mount({ values: { 'f-text': 'Acme' } });
+    fireEvent.change(input('Merchant'), { target: { value: '  ' } });
+    expect(onChange).toHaveBeenLastCalledWith('f-text', null);
+  });
+
+  it('shows a value that changed from elsewhere, over what was being typed', () => {
+    const { onChange, rerender } = mount({ values: { 'f-text': 'Acme' } });
+    fireEvent.change(input('Merchant'), { target: { value: 'Acme ' } });
+    rerender(
+      <NoteFields
+        definitions={defs}
+        values={{ 'f-text': 'Globex' }}
+        carried={[]}
+        notebookId="nb1"
+        onChange={onChange}
+        onAddField={vi.fn(async () => {})}
+      />,
+    );
+    expect(input('Merchant').value).toBe('Globex');
+  });
+
+  /*
      A number input reports "" for "12." and for "-", and this block maps "" to null, so
      the stored amount would be cleared mid-keystroke. The control is a text field so
      those strings reach the draft, where `buildNotePatch` holds them until they are a
