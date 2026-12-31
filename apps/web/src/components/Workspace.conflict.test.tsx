@@ -305,6 +305,22 @@ describe('a save after another device saved the note', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('Keep mine settles to Saved when the answer is exactly the draft', async () => {
+    // Both devices changed the title, so nothing of the phone's is left for the draft
+    // to take and the answer to Keep mine equals what is on screen. The autosave is
+    // still holding the refused save; only a new reset key lets go of it.
+    serverHolding({ ...note, title: 'Phone title', updatedAt: 200 });
+    mount();
+    await typeTitle('Mine');
+    await screen.findByRole('alert', {}, { timeout: 3000 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Not saved')).toBeNull());
+    expect((await title()).value).toBe('Mine');
+  });
+
   it('saves again without asking when the note only moved on to what the draft already says', async () => {
     // Both devices made the same rename; the phone's save landed first.
     serverHolding({ ...note, title: 'Trip notes, renamed', updatedAt: 200 });
