@@ -155,14 +155,15 @@ function archiveClient(actor: Actor, indexing: string[] = []) {
       (await json<{ files: Array<{ filename: string }> }>(
         await api(actor, `/api/notes/${noteId}/files`),
       )).files.map((f) => f.filename),
-    updateBody: async (noteId: string, body: string) => {
-      await json(
-        await api(actor, `/api/notes/${noteId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body }),
-        }),
-      );
+    updateBody: async (noteId: string, body: string, ifUpdatedAt: number) => {
+      const res = await api(actor, `/api/notes/${noteId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body, ifUpdatedAt }),
+      });
+      // Saved since create: keep that body. The files are already on the note. See `import.ts`.
+      if (res.status === 409) return;
+      await json(res);
     },
     importNotebook: async (definition: object) =>
       json<{ id: string; skipped: Array<{ name: string; reason: string; kind?: string }> }>(

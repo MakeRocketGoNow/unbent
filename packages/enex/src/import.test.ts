@@ -216,6 +216,13 @@ describe('attachments', () => {
     // A name with a space or a parenthesis is bracketed, as everywhere else a link is
     // written; bare, the space ended the destination and the link was raw text.
     expect(notes[0]!.body).toContain('- [stray (2).txt](<files/stray (2).txt>)');
+    // The created note's date, so a save made while the files uploaded can refuse this
+    // rewrite rather than replace the typed body. ENEX basic form, parsed as UTC.
+    expect(client.updateBody).toHaveBeenCalledWith(
+      notes[0]!.id,
+      expect.stringContaining('## Attachments'),
+      Date.UTC(2024, 0, 15, 9, 30, 0),
+    );
   });
 
   /**

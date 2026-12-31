@@ -87,12 +87,18 @@ export function createClient(baseUrl: string, token: string): ImportClient {
       return files.map((f) => f.filename);
     },
 
-    updateBody: async (noteId, body) => {
-      await api(`/api/notes/${noteId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body }),
-      });
+    updateBody: async (noteId, body, ifUpdatedAt) => {
+      try {
+        await api(`/api/notes/${noteId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body, ifUpdatedAt }),
+        });
+      } catch (err) {
+        // Saved since create: keep that body. The files are already on the note. See `import.ts`.
+        if (err instanceof ApiError && err.status === 409) return;
+        throw err;
+      }
     },
 
     saveFileText: async (noteId, filename, text, readBy) => {

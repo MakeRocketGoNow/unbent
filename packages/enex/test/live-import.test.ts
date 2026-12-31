@@ -82,12 +82,14 @@ function liveClient(cookie: string): ImportClient {
       );
       if (!res.ok) throw new Error(`saveFileText ${res.status}: ${await res.text()}`);
     },
-    updateBody: async (noteId, body) => {
+    updateBody: async (noteId, body, ifUpdatedAt) => {
       const res = await fetch(`${BASE}/api/notes/${noteId}`, {
         method: 'PATCH',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body }),
+        body: JSON.stringify({ body, ifUpdatedAt }),
       });
+      // Saved since create: keep that body. The files are already on the note. See `import.ts`.
+      if (res.status === 409) return;
       if (!res.ok) throw new Error(`patch ${res.status}`);
     },
   };
