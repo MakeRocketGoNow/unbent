@@ -17,6 +17,14 @@ export const SAVE_LABEL: Record<SaveState, string> = {
   conflict: 'Not saved',
 };
 
+/** One value to save, the save that belongs to it, and the note (`resetKey`) it was typed in. */
+type Snapshot<T> = {
+  value: T;
+  save: (value: T) => Promise<void | 'unchanged'>;
+  epoch: number;
+  key: string | undefined;
+};
+
 /**
  * Debounced autosave with a flush on note change, unmount, and tab hide.
  *
@@ -73,11 +81,7 @@ export function useAutosave<T>(
    * Restoring blindly would put an older body back over a newer one the user typed, or
    * over the incoming note's pending, if they switched while a save was failing.
    */
-  const pending = useRef<{
-    value: T;
-    save: (value: T) => Promise<void | 'unchanged'>;
-    epoch: number;
-  } | null>(null);
+  const pending = useRef<Snapshot<T> | null>(null);
   const epoch = useRef(0);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -112,8 +116,7 @@ export function useAutosave<T>(
 
   /** One save of one snapshot, start to finish. Never throws: a failure is state. */
   const write = useCallback(
-    async (next: { value: T; save: (value: T) => Promise<void | 'unchanged'>; epoch: number }) => {
-      const baselineKey = baseline.current?.key;
+    async (next: Snapshot<T>) => {
       setState('saving');
       try {
         const outcome = await next.save(next.value);
@@ -136,7 +139,7 @@ export function useAutosave<T>(
           */
           setState('idle');
           setError(null);
-          if (baseline.current && baseline.current.key === baselineKey) {
+          if (baseline.current && baseline.current.key === next.key) {
             baseline.current.value = next.value;
           }
           return;
@@ -151,12 +154,14 @@ export function useAutosave<T>(
            case: the upload's placeholder autosaves, and abandoning the upload restores
            the seed.
 
-           Skip the write when the key moved during the await: the baseline now belongs to
-           the incoming note, and putting the outgoing body there would make the incoming
-           seed look like an edit or, worse, become the value a later flush measures
-           against.
+           Skip the write when the baseline is no longer this snapshot's note, by the key
+           the snapshot was typed under. Not the baseline's key as this save started: a
+           snapshot that waited behind another save starts after a switch, when that is
+           already the incoming note's. The baseline then belongs to the incoming note,
+           and putting the outgoing body there would make the incoming seed look like an
+           edit or, worse, become the value a later flush measures against.
         */
-        if (baseline.current && baseline.current.key === baselineKey) {
+        if (baseline.current && baseline.current.key === next.key) {
           baseline.current.value = next.value;
         }
       } catch (err) {
@@ -177,7 +182,7 @@ export function useAutosave<T>(
    * wait, so snapshots go out in the order they were taken.
    */
   const send = useCallback(
-    async (next: { value: T; save: (value: T) => Promise<void | 'unchanged'>; epoch: number }) => {
+    async (next: Snapshot<T>) => {
       while (inFlight.current) await inFlight.current;
       const run = write(next);
       inFlight.current = run;
@@ -240,7 +245,7 @@ export function useAutosave<T>(
     // Re-seeding the same note with the same content (a refetch) is not an edit either.
     if (Object.is(seeded.value, value)) return;
 
-    pending.current = { value, save: saveRef.current, epoch: ++epoch.current };
+    pending.current = { value, save: saveRef.current, epoch: ++epoch.current, key: resetKey };
     setState('dirty');
 
     if (timer.current) clearTimeout(timer.current);

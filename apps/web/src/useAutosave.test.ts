@@ -507,3 +507,45 @@ describe('useAutosave conflicts', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 });
+
+/*
+   A save's answer moves the baseline only for the note the save was typed in. Read off
+   the baseline as the save started, that went wrong for a save that had waited behind
+   another: by the time it started, the baseline was already the next note's.
+*/
+describe('useAutosave after a switch with two saves of the old note still to land', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('does not hand the old note’s text to the new note as its baseline', async () => {
+    let land: () => void = () => {};
+    const save = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(({ value, resetKey }) => useAutosave(value, save, { delay: 10, resetKey }), {
+      initialProps: { value: 'one', resetKey: 'note-1' },
+    });
+
+    rerender({ value: 'one, edited', resetKey: 'note-1' });
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    // A second edit, still waiting when the note changes: it goes out behind the first.
+    rerender({ value: 'one, edited twice', resetKey: 'note-1' });
+    rerender({ value: 'two', resetKey: 'note-2' });
+    await act(async () => {
+      land();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(save.mock.calls.map((c) => c[0])).toEqual(['one, edited', 'one, edited twice']);
+
+    // The new note's first edit is still an edit of "two".
+    rerender({ value: 'two, edited', resetKey: 'note-2' });
+    rerender({ value: 'two', resetKey: 'note-2' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});
