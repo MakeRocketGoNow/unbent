@@ -202,8 +202,12 @@ export interface ImportClient {
     indexing?: 'server' | 'client';
   }>;
 
-  /** Rewrites the body once real attachment filenames are known. */
-  updateBody?: (noteId: string, body: string) => Promise<void>;
+  /**
+   * Rewrites the body once real attachment filenames are known. `ifUpdatedAt` is the
+   * note's date as created, so a save made since is a 409 the client treats as
+   * success rather than overwriting; see `import.ts`.
+   */
+  updateBody?: (noteId: string, body: string, ifUpdatedAt: number) => Promise<void>;
 
   /**
    * Stores text extracted from an attachment so search can reach it. `readBy: 'vision'`

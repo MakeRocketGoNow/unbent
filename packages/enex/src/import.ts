@@ -128,5 +128,19 @@ async function importOne(
   const unreferenced = note.resources.filter((r) => !usedMd5.has(r.md5)).map((r) => r.filename);
   if (unreferenced.length === 0) return;
   const links = unreferenced.map((f) => `- ${formatAttachmentMarkdown(f, `files/${f}`)}`).join('\n');
-  await client.updateBody?.(result.id, `${body}\n\n## Attachments\n\n${links}\n`.trim());
+  /*
+     The note has been visible since create, and this write is only the unreferenced
+     files as links. Clip's picture-relink is the same shape and sends `ifUpdatedAt`
+     so a person who opened the note and typed keeps their body (`lib/clip.ts`).
+     Without it this PATCH replaced that save, and the feed reseeding a clean editor
+     dropped what they typed. The files are already on the note; a 409 leaves them
+     in the attachments panel and skips the links. Rewriting the current body
+     (GET, then append) was the other way: another round-trip, and a race of its
+     own between the read and the write.
+  */
+  await client.updateBody?.(
+    result.id,
+    `${body}\n\n## Attachments\n\n${links}\n`.trim(),
+    note.updated?.getTime() ?? created,
+  );
 }
