@@ -457,16 +457,63 @@ interface FieldRowProps {
   onChange: (value: FieldValue | null) => void;
 }
 
+/**
+ * Whether `typing` is a way of writing `value` in a field of this type: the same text but
+ * for the spaces around it, or, for a number, the same number ("12.0" and "141.80" are
+ * 12 and 141.8, which is what the draft holds once a save has answered).
+ */
+function isTextOf(def: FieldDef, typing: string, value: FieldValue | null): boolean {
+  const trimmed = typing.trim();
+  const stored = value === null ? '' : String(value).trim();
+  if (trimmed === stored) return true;
+  return def.type === 'number' && trimmed !== '' && stored !== '' && Number(trimmed) === Number(stored);
+}
+
 function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: FieldRowProps) {
-  // An amount's text while its input has focus; see the `number` case below.
+  /*
+     The text in a typed input while it has focus, kept here and not in the draft.
+
+     A value is stored without the spaces around it, so "Ada " and "Ada" are one value,
+     and the draft holds the stored one. It used to hold the text as typed: the save that
+     goes out in the pause after a word sent "Ada ", the answer came back "Ada", the
+     editor took the answer, and the space went from under the caret, so the next word
+     joined the last ("AdaLovelace"). Trimming what the input shows would make a space
+     impossible to type at all. So the input shows this copy, the draft gets its trimmed
+     form, and nothing past this component ever sees the spaces: not the patch, not the
+     autosave, not the answer to a save. Leaving the field lets the stored form back.
+
+     An amount uses the same copy to keep its cents from being padded under the cursor;
+     see the `number` case below.
+  */
   const [typing, setTyping] = useState<string | null>(null);
   const id = `field-${def.id}`;
   const text = value === null ? '' : String(value);
+  /*
+     The copy stands only while it is still a way of writing the draft's value. When the
+     value changes from somewhere else (Auto-fill, another device's save, a table cell)
+     while the caret is still here, the copy is out of date and the value shows instead.
+     Judged while rendering and not cleared in an effect: there is no frame in which the
+     old text is drawn over the new value.
+  */
+  const liveText = typing !== null && isTextOf(def, typing, value) ? typing : null;
   const setText = (next: string) => onChange(next === '' ? null : next);
+  /** A keystroke in a typed input: the copy takes it whole, the draft its stored form. */
+  const onType = (raw: string, shown: string) => {
+    setTyping(raw);
+    // Only the spaces around it changed: the same value, so not an edit, and the head
+    // does not say "Unsaved" for it.
+    if (raw.trim() !== shown.trim()) setText(raw.trim());
+  };
   const common = {
     id,
     className: 'note-field-input',
     disabled: readOnly,
+    onBlur: () => setTyping(null),
+  };
+  /** The props of an input whose text is typed: what it shows, and what a keystroke does. */
+  const typedInput = (atRest: string = text) => {
+    const shown = liveText ?? atRest;
+    return { value: shown, onChange: (e: { target: { value: string } }) => onType(e.target.value, shown) };
   };
 
   /*
@@ -514,8 +561,7 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
           {...blank}
           type="text"
           inputMode={isYearField(def) ? 'numeric' : 'decimal'}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          {...typedInput()}
         />
       );
       // An amount wears its currency's symbol before the digits, the way a price is
@@ -529,20 +575,15 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
            and the 5 they were about to press. So focus takes a copy of the text shown,
            typing edits that copy, and blur lets the padded form back.
         */
-        const shown = typing ?? (value === null ? '' : amountText(value, def.currency));
+        const amount = typedInput(value === null ? '' : amountText(value, def.currency));
         control = (
           <input
             {...common}
             {...blank}
             type="text"
             inputMode="decimal"
-            value={shown}
-            onFocus={() => setTyping(shown)}
-            onBlur={() => setTyping(null)}
-            onChange={(e) => {
-              setTyping(e.target.value);
-              setText(e.target.value);
-            }}
+            {...amount}
+            onFocus={() => setTyping(amount.value)}
           />
         );
         control = (
@@ -570,7 +611,7 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
       break;
     case 'url':
       control = (
-        <input {...common} {...blank} type="url" value={text} onChange={(e) => setText(e.target.value)} />
+        <input {...common} {...blank} type="url" {...typedInput()} />
       );
       if (/^https?:\/\//.test(text)) {
         side = (
@@ -582,7 +623,7 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
       break;
     case 'email':
       control = (
-        <input {...common} {...blank} type="email" value={text} onChange={(e) => setText(e.target.value)} />
+        <input {...common} {...blank} type="email" {...typedInput()} />
       );
       if (text.includes('@')) {
         side = (
@@ -594,7 +635,7 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
       break;
     case 'phone':
       control = (
-        <input {...common} {...blank} type="tel" value={text} onChange={(e) => setText(e.target.value)} />
+        <input {...common} {...blank} type="tel" {...typedInput()} />
       );
       if (text) {
         side = (
@@ -606,7 +647,7 @@ function FieldRow({ def, value, readOnly, filledAt, hidden = false, onChange }: 
       break;
     case 'text':
       control = (
-        <input {...common} {...blank} type="text" value={text} onChange={(e) => setText(e.target.value)} />
+        <input {...common} {...blank} type="text" {...typedInput()} />
       );
       break;
   }
