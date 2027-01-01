@@ -99,17 +99,23 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
              * nothing is lost if it takes the user a while.
              */
             if (!awaitSession(prefs)) {
-                // Gave up, or never finished signing in. Say so rather than dropping it
-                // silently: the user shared something and deserves to know it did not land.
-                // A block recorded during the wait is not a sign-in anyone can make: "sign
-                // in, then share again" would tap through to the blocked screen, so it says
-                // only that the capture did not save, as a block found before the wait does.
+                // A block recorded during the wait is not a sign-in anyone can make: the
+                // notice would tap through to the blocked screen, so it says only that
+                // the capture did not save, as a block found before the wait does, and
+                // the files go, since this phone will not send them.
                 if (prefs.ageBlocked) {
                     CaptureNotifications.failed(context, jobId, title)
-                } else {
-                    CaptureNotifications.signInNeeded(context, jobId, title)
+                    Staging.clear(context, jobId)
+                    return@withContext Result.failure()
                 }
-                Staging.clear(context, jobId)
+                // The five minutes are for the sign-in this share already opened, so
+                // the capture lands without anyone opening the app again. Past that the
+                // files still sit here: a code in an email can take longer, and deleting
+                // them left only a notice to share again from a URI that is often spent.
+                // `CaptureWork.resumeRefused` sends it after the next sign-in, the same
+                // as a 401.
+                CaptureResume.keepForSignIn(dir, inputData.toByteArray())
+                CaptureNotifications.signInNeeded(context, jobId, title, kept = true)
                 return@withContext Result.failure()
             }
         }
@@ -286,21 +292,18 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 // The session is gone, not merely unreachable. Retrying cannot fix it, and
                 // the stale token would keep failing silently on every later share.
                 prefs.clearSession()
-                if (refusedBefore) {
-                    /*
-                     * A capture kept for the plan is kept for the sign-in too. A lapsed
-                     * account that has not opened the app in weeks is exactly whose
-                     * session has run out, and clearing here deleted what the notice
-                     * had said was kept, then asked for it to be shared again from a
-                     * source that may be gone. The marker stays, which is what has
-                     * `CaptureWork.resumeRefused` send it after the sign-in. The iOS
-                     * app keeps every capture through a 401 (`CaptureJob.handle`).
-                     */
-                    CaptureNotifications.signInNeeded(context, jobId, title, kept = true)
-                } else {
-                    Staging.clear(context, jobId)
-                    CaptureNotifications.signInNeeded(context, jobId, title)
-                }
+                /*
+                 * Keep the files. A session carries no expiry this app can read, so
+                 * someone who shares often and opens the app rarely finds out it lapsed
+                 * only by sharing, and for a scan opened from another app the staged
+                 * copy may be the only one. This used to delete a fresh share and say
+                 * "share again"; only a capture the plan had already refused was kept.
+                 * The iOS app keeps every capture through a 401 (`CaptureJob.handle`).
+                 * A refused marker already carries the input; a fresh one is written
+                 * here so `CaptureWork.resumeRefused` can send it after the sign-in.
+                 */
+                if (!refusedBefore) CaptureResume.keepForSignIn(dir, inputData.toByteArray())
+                CaptureNotifications.signInNeeded(context, jobId, title, kept = true)
                 Result.failure()
             } else if (refusal != null) {
                 /*

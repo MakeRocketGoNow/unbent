@@ -99,9 +99,39 @@ object CaptureResume {
         File(dir, UNAVAILABLE_FILE).delete()
     }
 
+    /**
+     * Keeps a capture whose session is gone, so the next sign-in can send it.
+     *
+     * The plan's refusal writes a marker beside the input ([keepRefused]); this writes
+     * only the input. [UploadWorker] used to delete a fresh share on a 401, or after
+     * five minutes with no sign-in, and say to share again. A scan opened from another
+     * app is often gone from that URI once Save has copied it, so that notice could not
+     * get the file back. The iOS app already keeps every capture through a 401
+     * (`CaptureJob.handle`) and never starts one while signed out until there is a
+     * session (`CaptureQueue.submit`).
+     *
+     * Not a [KeptCapture]: there is no reason of the plan to wait out, and no account
+     * to hold it to beyond whoever signs in next, which is how a share made while
+     * signed out already worked on iOS.
+     */
+    fun keepForSignIn(dir: File, job: ByteArray) {
+        dir.mkdirs()
+        File(dir, JOB_FILE).writeBytes(job)
+    }
+
+    /**
+     * A capture waiting only for a session: it has its input and is not one the plan
+     * refused. Null when it is not one, so a refused capture is not started twice
+     * ([refusedJob] already carries that input).
+     */
+    fun waitingForSignIn(dir: File): ByteArray? =
+        if (wasRefused(dir)) null else File(dir, JOB_FILE).takeIf { it.isFile }?.readBytes()
+
     /** Marks a kept capture as looked after just now, for [Staging.sweepAbandoned]. */
     fun touch(dir: File) {
-        File(dir, REFUSED_FILE).setLastModified(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        File(dir, REFUSED_FILE).takeIf { it.isFile }?.setLastModified(now)
+        File(dir, JOB_FILE).takeIf { it.isFile }?.setLastModified(now)
     }
 
     /** What the marker says of a kept capture; null when it is not one, or cannot be read. */

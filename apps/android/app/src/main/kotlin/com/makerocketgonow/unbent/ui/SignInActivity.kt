@@ -27,6 +27,7 @@ import com.makerocketgonow.unbent.api.PasskeyAuth
 import com.makerocketgonow.unbent.api.PasswordAuth
 import com.makerocketgonow.unbent.api.SessionCookie
 import com.makerocketgonow.unbent.api.UnbentApi
+import com.makerocketgonow.unbent.share.CaptureWork
 import com.makerocketgonow.unbent.ui.theme.UnbentTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -409,6 +410,11 @@ class SignInActivity : ComponentActivity() {
         }
         status = getString(R.string.sign_in_done)
         setResult(RESULT_OK)
+        // A capture that waited for this session (a 401, or a share whose sign-in took
+        // longer than the worker waits) should go now, not only the next time the app
+        // comes to the screen. The notice said "sign in to finish saving"; tapping it
+        // opened this activity as a new task, so `MainActivity.onStart` may not run.
+        CaptureWork.resumeRefused(applicationContext)
         continueToApp()
         finish()
     }

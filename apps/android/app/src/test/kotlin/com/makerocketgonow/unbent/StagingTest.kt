@@ -198,4 +198,28 @@ class StagingTest {
         // The one that went is handed back, so the person who was told it is kept can be told it is not.
         assertEquals(listOf("forgotten"), promised.map { String(it) })
     }
+
+    @Test
+    fun `a capture waiting for a sign-in outlasts the sweep that takes an abandoned one`() {
+        val root = temp.newFolder("shares-waiting")
+        val day = 24 * 60 * 60 * 1000L
+        val now = 100 * day
+        fun waitingAt(name: String, age: Long) = File(root, name).apply {
+            mkdirs()
+            File(this, "scan.pdf").apply { writeText("x") }.setLastModified(now - age)
+            CaptureResume.keepForSignIn(this, name.toByteArray())
+            listFiles().orEmpty().forEach { it.setLastModified(now - age) }
+            setLastModified(now - age)
+        }
+        // Four days would have swept a forgotten job, and the notice already said this
+        // one would finish once they signed in.
+        val waiting = waitingAt("waiting", 4 * day)
+        val forgotten = waitingAt("forgotten", 61 * day)
+
+        val promised = Staging.sweepAbandoned(root, now)
+
+        assertTrue(waiting.exists())
+        assertFalse(forgotten.exists())
+        assertEquals(listOf("forgotten"), promised.map { String(it) })
+    }
 }
