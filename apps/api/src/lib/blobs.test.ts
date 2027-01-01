@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteKeys, deleteUserBlobs, deleteUserBlobsPage } from './blobs.js';
+import { deleteKeys, deleteUserBlobs, deleteUserBlobsPage, GC_BLOB_MIN_AGE_MS, orphanKeys } from './blobs.js';
 
 /**
  * The sweep that empties an account's storage, tested here rather than against a live
@@ -167,6 +167,69 @@ describe('deleteUserBlobsPage', () => {
     const { bucket, calls } = fakeBucket(objectKeys('alice2', 1));
     expect(await deleteUserBlobsPage(bucket, 'alice')).toEqual({ deleted: 0, more: false });
     expect(calls.map((c) => c.op)).toEqual(['list']);
+  });
+});
+
+describe('orphanKeys', () => {
+  const now = 1_700_000_000_000;
+  const old = new Date(now - 20 * 60 * 1000);
+  const young = new Date(now - 60 * 1000);
+
+  /**
+   * The case the sweep is for: an object no row names, old enough that the put-then-record
+   * gap is over, so it is a leftover rather than an upload still writing its row.
+   */
+  it('names unreferenced objects older than the grace window', () => {
+    expect(
+      orphanKeys(
+        [
+          { key: 'kept', uploaded: old },
+          { key: 'left', uploaded: old },
+        ],
+        new Set(['kept']),
+        now,
+      ),
+    ).toEqual(['left']);
+  });
+
+  /**
+   * The race this grace exists to close. An upload writes the object first and the row
+   * after (`storeAttachment`). Between those two, and after the row if the sweep listed
+   * keys before it landed, the object has no row in the snapshot. Deleting it then
+   * leaves the note pointing at a file that is gone.
+   */
+  it('skips an unreferenced object younger than the grace window', () => {
+    expect(
+      orphanKeys(
+        [
+          { key: 'fresh', uploaded: young },
+          { key: 'left', uploaded: old },
+        ],
+        new Set(),
+        now,
+      ),
+    ).toEqual(['left']);
+  });
+
+  it('sweeps an object exactly the minimum age, and not one millisecond younger', () => {
+    expect(
+      orphanKeys([{ key: 'edge', uploaded: new Date(now - GC_BLOB_MIN_AGE_MS) }], new Set(), now),
+    ).toEqual(['edge']);
+    expect(
+      orphanKeys(
+        [{ key: 'almost', uploaded: new Date(now - GC_BLOB_MIN_AGE_MS + 1) }],
+        new Set(),
+        now,
+      ),
+    ).toEqual([]);
+  });
+
+  /**
+   * Production objects always carry `uploaded`. A test double that omitted it should still
+   * be able to clean a leftover, so missing is treated as old enough.
+   */
+  it('treats a missing uploaded as old enough to sweep', () => {
+    expect(orphanKeys([{ key: 'left' }], new Set(), now)).toEqual(['left']);
   });
 });
 

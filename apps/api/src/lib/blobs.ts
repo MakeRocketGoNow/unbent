@@ -10,6 +10,47 @@ import { userPrefix } from './repo.js';
  * deletion), and a limit learned in one copy would not have reached the other.
  */
 
+/**
+ * How long a stored object is too new for the orphan sweep to touch.
+ *
+ * The sweep lists every referenced key, then every object in the bucket, then deletes
+ * the difference. An upload writes the object first and the row after (`storeAttachment`):
+ * between those two, and after the row if it lands while the sweep is still listing, the
+ * object has no row in the snapshot and would be deleted while the note still names it.
+ * Ten minutes is longer than that gap on any account, so a file whose row exists is in
+ * the snapshot or is skipped as fresh; a crash between put and record is still cleaned
+ * on a later pass. Listing the keys again immediately before delete is the other half,
+ * for a row that landed during the first walk of a large account.
+ *
+ * Age rather than a lock around uploads: the sweep is a person pressing Maintenance, the
+ * uploads are the import and the share sheet, and holding either for the other would
+ * stall a 3 GB import behind a button they may never press. Skipping young objects
+ * was preferred to deleting from the first snapshot, which is what took the file.
+ */
+export const GC_BLOB_MIN_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Keys in the bucket that no row names and that are old enough to be real leftovers,
+ * not an upload that has not yet recorded its row.
+ *
+ * `uploaded` missing is treated as old: production objects always have it, and a test
+ * double that omitted it should still be able to clean a leftover.
+ */
+export function orphanKeys(
+  objects: ReadonlyArray<{ key: string; uploaded?: Date }>,
+  referenced: ReadonlySet<string>,
+  now = Date.now(),
+  minAgeMs = GC_BLOB_MIN_AGE_MS,
+): string[] {
+  return objects
+    .filter((obj) => {
+      if (referenced.has(obj.key)) return false;
+      const at = obj.uploaded?.getTime();
+      return at === undefined || now - at >= minAgeMs;
+    })
+    .map((obj) => obj.key);
+}
+
 /** R2 accepts up to 1000 keys per delete call; batch to stay under that limit. */
 export async function deleteKeys(bucket: R2Bucket, keys: string[]): Promise<void> {
   for (let i = 0; i < keys.length; i += 1000) {
