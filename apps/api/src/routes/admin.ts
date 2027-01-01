@@ -7,7 +7,8 @@ import { accountPlanOf, planFor, planRow, updatePlan } from '../lib/plan.js';
 import { billingOn } from '../lib/stripe.js';
 import { requireAuth } from '../lib/session.js';
 import { withRepos } from '../lib/repos-middleware.js';
-import { deleteKeys } from '../lib/blobs.js';
+import { deleteKeys, orphanKeys } from '../lib/blobs.js';
+import type { AttachmentsRepo } from '../lib/attachments-repo.js';
 import { OperatorCursorError, directoryRow, dropDirectoryRow, listOperatorAccounts, operatorAccountRow } from '../lib/directory.js';
 import { dropRestore, listRestores, settleRestore, startRestore, undoneRow } from '../lib/restores.js';
 import { beginDump } from '../lib/dump.js';
@@ -71,6 +72,12 @@ export const admin = new Hono<AppEnv>()
    * the app, so only a sweep reclaims the storage.
    *
    * Dry run by default; `?apply=1` deletes.
+   *
+   * An upload in flight is not an orphan. The object is written first and the row after,
+   * so a sweep that subtracted the keys it had already listed from the bucket would
+   * delete a file an import or a share had just stored, leaving the note pointing at
+   * nothing. Young objects are skipped (`orphanKeys`), and on apply the keys are listed
+   * again immediately before delete, so a row that landed during the first walk is kept.
    */
   .post('/admin/gc-blobs', requireAuth, withRepos, async (c) => {
     // A preview with stores of its own still shares the dev instance's bucket, where this
@@ -82,45 +89,34 @@ export const admin = new Hono<AppEnv>()
     const userId = c.get('userId')!;
     const apply = c.req.query('apply') === '1';
     const prefix = userPrefix(userId);
+    const attachments = c.get('attachments');
 
-    // Every key the account's rows reference, a page at a time from the store: an
-    // archive references thousands and an RPC result has a ceiling.
-    const referenced = new Set<string>();
-    for (let after = 0; ; ) {
-      const page = await c.get('attachments').blobKeys(after, 1000);
-      for (const key of page.keys) referenced.add(key);
-      if (page.nextRowid === null) break;
-      after = page.nextRowid;
-    }
-    // And every key of a file deleted in the last thirty-five days, which the store is
-    // keeping in R2 for a restore to find (`DeletedBlobs`). Referenced for this purpose:
-    // the hourly sweep deletes those on their day, and a sweep here that took them early
-    // would undo the one thing the tombstones are for.
-    let awaitingDeletion = 0;
-    for (let after = ''; ; ) {
-      const page = await c.get('attachments').tombstonedBlobKeys(after, 1000);
-      for (const key of page.keys) referenced.add(key);
-      awaitingDeletion += page.keys.length;
-      if (page.next === null) break;
-      after = page.next;
-    }
+    const { referenced, awaitingDeletion } = await referencedBlobKeys(attachments);
 
-    const orphans: string[] = [];
+    let orphans: string[] = [];
     let stored = 0;
     let cursor: string | undefined;
 
     // Paginate: a large account holds far more objects than one list() returns.
+    // Orphans are collected a page at a time rather than buffering every object
+    // first: an archive is thousands of files, and the sweep only needs the ones
+    // no row names. Age is decided per object (`orphanKeys`), so a page is enough.
     for (;;) {
       const page = await c.env.BLOBS.list({ prefix, cursor, limit: 1000 });
       stored += page.objects.length;
-      for (const obj of page.objects) {
-        if (!referenced.has(obj.key)) orphans.push(obj.key);
-      }
+      orphans.push(...orphanKeys(page.objects, referenced));
       if (!page.truncated) break;
       cursor = page.cursor;
     }
 
-    if (apply) await deleteKeys(c.env.BLOBS, orphans);
+    if (apply) {
+      // A file recorded while the bucket was being listed is in the store now and was
+      // not in `referenced` above. Read again, and only then delete: the first snapshot
+      // is what named the leftovers, not what is safe to take.
+      const still = await referencedBlobKeys(attachments);
+      orphans = orphans.filter((key) => !still.referenced.has(key));
+      await deleteKeys(c.env.BLOBS, orphans);
+    }
 
     return c.json({
       referenced: referenced.size,
@@ -1045,6 +1041,35 @@ async function readStatus<T>(bucket: R2Bucket, key: string): Promise<T | null> {
     console.error(`[backup] ${key} is not readable JSON:`, err);
     return null;
   }
+}
+
+/**
+ * Every R2 key the account's rows still name, live attachments and tombstones together.
+ *
+ * Tombstones count as referenced so a file deleted in the last thirty-five days is not
+ * taken early: the hourly sweep deletes those on their day, and a restore from before
+ * the delete still finds the object (`DeletedBlobs`). Paged because an archive
+ * references thousands and an RPC result has a ceiling.
+ */
+async function referencedBlobKeys(
+  attachments: Pick<AttachmentsRepo, 'blobKeys' | 'tombstonedBlobKeys'>,
+): Promise<{ referenced: Set<string>; awaitingDeletion: number }> {
+  const referenced = new Set<string>();
+  for (let after = 0; ; ) {
+    const page = await attachments.blobKeys(after, 1000);
+    for (const key of page.keys) referenced.add(key);
+    if (page.nextRowid === null) break;
+    after = page.nextRowid;
+  }
+  let awaitingDeletion = 0;
+  for (let after = ''; ; ) {
+    const page = await attachments.tombstonedBlobKeys(after, 1000);
+    for (const key of page.keys) referenced.add(key);
+    awaitingDeletion += page.keys.length;
+    if (page.next === null) break;
+    after = page.next;
+  }
+  return { referenced, awaitingDeletion };
 }
 
 /**
