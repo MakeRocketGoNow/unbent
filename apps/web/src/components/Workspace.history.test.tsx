@@ -12,6 +12,7 @@ import type { Note, NoteRevision } from '@unbent/shared';
 import * as api from '../notes-api.js';
 import { ApiError, NoteChangedError } from '../notes-api.js';
 import { keys } from '../queries.js';
+import { setReachableForTests } from '../connectivity.js';
 import { formatRevisionWhen } from './format-when.js';
 import { Workspace } from './Workspace.js';
 
@@ -120,6 +121,42 @@ describe('the updated date under the title', () => {
     act(() => void client.setQueryData(keys.note(note.id), { ...note, updatedAt: Date.now() - 3 * 86_400_000 }));
     fireEvent.click(await screen.findByRole('button', { name: 'Updated 3 days ago' }));
     expect(await screen.findByRole('button', { name: /23 characters$/ })).toBeTruthy();
+  });
+
+  /*
+   * A restore from any of these would be wrong or impossible: the trash has no History,
+   * offline the server cannot be asked, and during a conflict a restore is a third
+   * version arriving while the person chooses between two.
+   */
+  const old = { ...note, updatedAt: Date.now() - 3 * 86_400_000 };
+
+  it('is only text in the trash', async () => {
+    const client = mount();
+    act(() => void client.setQueryData(keys.note(note.id), { ...old, deletedAt: Date.now() }));
+    expect((await screen.findByText('Updated 3 days ago')).tagName).toBe('SPAN');
+  });
+
+  it('is only text offline, and a button again with the connection', async () => {
+    const client = mount();
+    act(() => void client.setQueryData(keys.note(note.id), old));
+    await screen.findByRole('button', { name: 'Updated 3 days ago' });
+    act(() => setReachableForTests(false));
+    try {
+      expect(screen.getByText('Updated 3 days ago').tagName).toBe('SPAN');
+    } finally {
+      act(() => setReachableForTests(true));
+    }
+    await screen.findByRole('button', { name: 'Updated 3 days ago' });
+  });
+
+  it('is only text while a conflict waits on a choice', async () => {
+    vi.mocked(api.updateNote).mockRejectedValue(new NoteChangedError({ ...old, body: 'From the phone', updatedAt: old.updatedAt + 1 }));
+    const client = mount();
+    act(() => void client.setQueryData(keys.note(note.id), old));
+    await screen.findByRole('button', { name: 'Updated 3 days ago' });
+    fireEvent.change(await title(), { target: { value: 'Minutes, typed here' } });
+    await screen.findByRole('button', { name: 'Keep mine' }, { timeout: 3000 });
+    expect(screen.getByText('Updated 3 days ago').tagName).toBe('SPAN');
   });
 });
 
