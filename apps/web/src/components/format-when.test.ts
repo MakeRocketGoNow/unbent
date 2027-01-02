@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatRevisionWhen, rangeLabel, timeAgo } from './format-when.js';
+import { formatDay, formatNoteDate, formatRevisionWhen, rangeLabel, timeAgo } from './format-when.js';
 
 /**
  * The date range as a phrase.
@@ -97,5 +97,17 @@ describe('timeAgo', () => {
   });
   it('does not pretend to know an unreadable time', () => {
     expect(timeAgo('yesterday', now)).toBe('at an unknown time');
+  });
+});
+
+describe('formatNoteDate', () => {
+  const now = new Date(2026, 5, 15, 12).getTime();
+  const day = 86_400_000;
+
+  it('is a distance within the week and a day with its year after it', () => {
+    expect(formatNoteDate(now, now)).toBe('just now');
+    expect(formatNoteDate(now - 3 * day, now)).toBe('3 days ago');
+    expect(formatNoteDate(now - 7 * day, now)).toBe(formatDay(now - 7 * day));
+    expect(formatNoteDate(now - 7 * day, now)).toContain('2026');
   });
 });

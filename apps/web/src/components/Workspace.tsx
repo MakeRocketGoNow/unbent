@@ -74,6 +74,7 @@ import { formatRevisionWhen } from './format-when.js';
 import { Button } from './Button';
 import { BackArrow } from './BackArrow.js';
 import { FilingRows } from './FilingRows.js';
+import { NoteDates } from './NoteDates.js';
 import { NoteFields } from './NoteFields.js';
 import { Confirm } from './Confirm.js';
 import { Snackbar } from './Snackbar.js';
@@ -1073,7 +1074,7 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
     void navigate({ to: '/notes/$noteId', params: { noteId: copy.id }, search: (p) => p });
   }
 
-  /** The History sheet, and the ⋯ menu it opens from, which its desktop panel sits under. */
+  /** The History sheet, and the ⋯ menu, which its desktop panel sits under however it was opened. */
   /*
      Open for a note, not open: Workspace is reused across notes, and an effect that closed
      the sheet when the note changed ran after the sheet's own, so for one commit the sheet
@@ -1093,6 +1094,13 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
   const overflowSlot = useRef<HTMLSpanElement>(null);
   // And forgotten, so coming back to that note does not open it again.
   useEffect(() => setHistoryFor(null), [noteId]);
+
+  /** From the ⋯ menu and from the date the note was last updated (`NoteDates`). */
+  function openHistory() {
+    historyFlush.current = flush();
+    setHistoryMounted(true);
+    setHistoryFor(noteId);
+  }
 
   /**
    * The note on screen as the History sheet compares a version against it: the draft,
@@ -1807,11 +1815,7 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
                   {
                     label: 'History',
                     disabled: frozen,
-                    onSelect: () => {
-                      historyFlush.current = flush();
-                      setHistoryMounted(true);
-                      setHistoryFor(noteId);
-                    },
+                    onSelect: openHistory,
                   },
                   {
                     label: 'Delete',
@@ -2026,6 +2030,16 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
           onDismiss={() => setSnackbar(null)}
         />
       )}
+
+      <NoteDates
+        createdAt={note.createdAt}
+        updatedAt={note.updatedAt}
+        // Online too a save waits for a moment, and saying so would flicker the line at
+        // every pause in the typing; the glyph beside "Saved" has that.
+        updatedOffline={offline && notSynced}
+        // Withheld wherever the ⋯ menu's History is absent, faded or out of reach.
+        onOpenHistory={inTrash || offline || frozen ? undefined : openHistory}
+      />
 
       {/*
           The note's filing: the notebook, its tags, and the notebook's own fields, as one

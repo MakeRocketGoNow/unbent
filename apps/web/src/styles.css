@@ -2341,6 +2341,43 @@ th[aria-sort] .note-th-sort { color: var(--fg); }
   padding: 0.75rem 0 0.5rem;
 }
 
+/*
+   When the note was created and updated (`NoteDates`): a caption to the title, in the size
+   and grey of the attachments row, and not another property. The list gives back some of
+   its own top padding, so the line joins the head's rhythm instead of adding a gap to it.
+*/
+.note-dates {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  padding-top: 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+
+.note-dates + .fields-inline { padding-top: 0.5rem; }
+
+/* One line of text, half of which can be pressed. The button's box is pulled out of the
+   layout by its own padding and border, so the words sit as if it were not there and only
+   the hover fill shows it; the line is the same height with and without it. */
+.note-dates .btn {
+  position: relative;
+  margin: calc(-0.25rem - 1px) calc(-0.5rem - 1px);
+  padding: 0.25rem 0.5rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* Taller for a thumb than it is drawn, into the padding above and below the line. */
+.note-dates .btn::after {
+  content: '';
+  position: absolute;
+  inset: -0.375rem 0;
+}
+
 .fields-inline:has(+ .editor-toolbar.docked) {
   border-bottom: 1px solid var(--border);
 }
