@@ -31,6 +31,13 @@ describe('NoteDates', () => {
     expect(screen.queryByText(/Updated/)).toBeNull();
   });
 
+  // The server's date would be the one before the typing on screen, or none at all.
+  it('says a note was updated offline rather than when the server last heard of it', () => {
+    const at = Date.now() - 30 * DAY;
+    render(<NoteDates createdAt={at} updatedAt={at} updatedOffline />);
+    expect(screen.getByText('Updated offline')).toBeTruthy();
+  });
+
   it('moves on while the note stays open', () => {
     vi.useFakeTimers();
     render(<NoteDates createdAt={0} updatedAt={Date.now()} />);

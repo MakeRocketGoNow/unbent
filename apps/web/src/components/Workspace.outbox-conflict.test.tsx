@@ -8,6 +8,7 @@ import * as actions from '../store/actions.js';
 import { installTestLibrary } from '../store/test-library.js';
 import type { Outbox, SyncStatus } from '../store/actions.js';
 import { keys } from '../queries.js';
+import { setReachableForTests } from '../connectivity.js';
 import { Workspace } from './Workspace.js';
 
 vi.mock('../notes-api.js', async (importOriginal) => ({
@@ -162,5 +163,24 @@ describe('a conflict that comes back from the outbox', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.updateNote).not.toHaveBeenCalled();
     lib.uninstall();
+  });
+});
+
+describe('the updated date of a note with a save waiting', () => {
+  it('says so offline, and keeps the date through the moment a save waits online', async () => {
+    const { tags: _t, notebook: _n, ...row } = server;
+    const lib = installTestLibrary({ notes: [{ ...row, updatedAt: Date.now() - 3 * 86_400_000, tagIds: [], files: [] }] });
+    vi.mocked(useOutbox).mockReturnValue(outbox(new Map()));
+    vi.mocked(useSyncStatus).mockReturnValue({ pending: 1, durable: true, waiting: new Set([server.id]), conflicts: new Map(), uploadNotices: new Map(), storeFull: null });
+    mount();
+    await screen.findByText('Updated 3 days ago');
+    act(() => setReachableForTests(false));
+    try {
+      expect(screen.getByText('Updated offline')).toBeTruthy();
+      expect(screen.queryByText('Updated 3 days ago')).toBeNull();
+    } finally {
+      act(() => setReachableForTests(true));
+      lib.uninstall();
+    }
   });
 });

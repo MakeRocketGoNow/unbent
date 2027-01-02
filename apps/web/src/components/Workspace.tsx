@@ -2034,6 +2034,9 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
       <NoteDates
         createdAt={note.createdAt}
         updatedAt={note.updatedAt}
+        // Online too a save waits for a moment, and saying so would flicker the line at
+        // every pause in the typing; the glyph beside "Saved" has that.
+        updatedOffline={offline && notSynced}
         // Withheld wherever the ⋯ menu's History is absent, faded or out of reach.
         onOpenHistory={inTrash || offline || frozen ? undefined : openHistory}
       />
