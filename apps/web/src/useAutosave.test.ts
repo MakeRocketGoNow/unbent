@@ -98,6 +98,22 @@ describe('useAutosave priming', () => {
     expect(save).toHaveBeenLastCalledWith('seed');
   });
 
+  it('answers the last landed value from committed, not the seed', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      ({ value }) => useAutosave(value, save, { delay: 10, resetKey: 'note-1' }),
+      { initialProps: { value: 'seed' } },
+    );
+
+    expect(result.current.committed()).toBe('seed');
+    rerender({ value: 'edited' });
+    expect(result.current.committed()).toBe('seed');
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(result.current.committed()).toBe('edited');
+  });
+
   it('saves an edit to the second note, so re-priming does not disable autosave', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const { rerender } = renderHook(
