@@ -2031,6 +2031,13 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
         />
       )}
 
+      <NoteDates
+        createdAt={note.createdAt}
+        updatedAt={note.updatedAt}
+        // Withheld wherever the ⋯ menu's History is absent, faded or out of reach.
+        onOpenHistory={inTrash || offline || frozen ? undefined : openHistory}
+      />
+
       {/*
           The note's filing: the notebook, its tags, and the notebook's own fields, as one
           property list above the body.
@@ -2054,13 +2061,6 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
           was ceremony. Not the overflow menu, at any width: this is what the note *is*,
           and in an archive this size tags are how anything gets found again.
       */}
-      <NoteDates
-        createdAt={note.createdAt}
-        updatedAt={note.updatedAt}
-        // Withheld wherever the ⋯ menu's History is absent, faded or out of reach.
-        onOpenHistory={inTrash || offline || frozen ? undefined : openHistory}
-      />
-
       <div className="fields-inline">{fieldsBlock(filingRows)}</div>
 
       {!inTrash && (
