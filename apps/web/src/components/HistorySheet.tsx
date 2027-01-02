@@ -27,7 +27,11 @@ interface HistorySheetProps {
   open: boolean;
   onClose: () => void;
   noteId: string;
-  /** The ⋯ menu it was opened from, which the desktop panel lines up under. */
+  /**
+   * The ⋯ menu, which the desktop panel lines up under. Also when the updated date under
+   * the title opened it (`NoteDates`): one panel with one place, rather than one that
+   * lands over the property list and the text it is about when opened from there.
+   */
   anchor?: RefObject<HTMLElement | null>;
   /**
    * Resolves when what was on screen as the sheet opened has been handed to the save:
@@ -164,14 +168,14 @@ function VersionProps({ props }: { props: NoteRevisionProps }) {
  * A note's history: the copies kept of what a write replaced, and a way to put one back
  * (MAK-119).
  *
- * A sheet, from the note's ⋯ menu. It is about the whole note rather than a place in it,
+ * A sheet, from the note's ⋯ menu or its updated date. It is about the whole note rather than a place in it,
  * it holds a list that can run to fifty rows and then a page of text, and it is looked
  * at rarely (when something has gone wrong), so it earns no room in the note's own
  * chrome. Two pages in the one dialog, the list and then a copy, for the reason `Sheet`
  * gives for `onBack`: a second sheet over the first is two scrims.
  *
  * Read from the server every time it opens. History is not in the local copy of the
- * library, which is why the menu item fades offline with its neighbours.
+ * library, which is why the menu item fades offline with its neighbours and the date is then text.
  *
  * Restore has no confirmation, and that is a decision rather than an omission: `Confirm`
  * is for what cannot be taken back, and the server keeps what a restore replaces as the
@@ -200,8 +204,8 @@ function VersionProps({ props }: { props: NoteRevisionProps }) {
 export function HistorySheet({ open, onClose, noteId, anchor, saved, onRestore, current, lapsed = false }: HistorySheetProps) {
   const queryClient = useQueryClient();
   /*
-     The connection can go while the sheet is open, though the menu it opened from fades
-     without one. What needs the server then fades in place, as that menu does: opening
+     The connection can go while the sheet is open, though neither way in is offered
+     without one. What needs the server then fades in place, as the menu does: opening
      a version, and Restore.
   */
   const offline = useOffline();

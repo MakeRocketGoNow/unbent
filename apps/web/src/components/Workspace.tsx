@@ -1074,7 +1074,7 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
     void navigate({ to: '/notes/$noteId', params: { noteId: copy.id }, search: (p) => p });
   }
 
-  /** The History sheet, and the ⋯ menu it opens from, which its desktop panel sits under. */
+  /** The History sheet, and the ⋯ menu, which its desktop panel sits under however it was opened. */
   /*
      Open for a note, not open: Workspace is reused across notes, and an effect that closed
      the sheet when the note changed ran after the sheet's own, so for one commit the sheet
