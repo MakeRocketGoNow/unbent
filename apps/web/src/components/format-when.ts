@@ -92,6 +92,17 @@ export function timeAgo(when: number | string, now = Date.now()): string {
   return `${days} days ago`;
 }
 
+/**
+ * A note's date in the line under its title: "3 days ago" within the week, then the day.
+ *
+ * A distance is what a reader wants of something recent and is useless past it: an
+ * archive holds notes from years back, and "3100 days ago" has to be worked out. The
+ * year is always there, for the same reason.
+ */
+export function formatNoteDate(ms: number, now = Date.now()): string {
+  return now - ms < 7 * 86_400_000 ? timeAgo(ms, now) : formatDay(ms);
+}
+
 /** A day alone, for a date that is a deadline rather than a moment: "24 Oct 2026". */
 export function formatDay(when: number | string): string {
   const at = typeof when === 'number' ? when : Date.parse(when);

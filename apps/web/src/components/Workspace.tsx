@@ -74,6 +74,7 @@ import { formatRevisionWhen } from './format-when.js';
 import { Button } from './Button';
 import { BackArrow } from './BackArrow.js';
 import { FilingRows } from './FilingRows.js';
+import { NoteDates } from './NoteDates.js';
 import { NoteFields } from './NoteFields.js';
 import { Confirm } from './Confirm.js';
 import { Snackbar } from './Snackbar.js';
@@ -1094,6 +1095,13 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
   // And forgotten, so coming back to that note does not open it again.
   useEffect(() => setHistoryFor(null), [noteId]);
 
+  /** From the ⋯ menu and from the date the note was last updated (`NoteDates`). */
+  function openHistory() {
+    historyFlush.current = flush();
+    setHistoryMounted(true);
+    setHistoryFor(noteId);
+  }
+
   /**
    * The note on screen as the History sheet compares a version against it: the draft,
    * with each field value given the name and type that draw it. A definition this
@@ -1807,11 +1815,7 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
                   {
                     label: 'History',
                     disabled: frozen,
-                    onSelect: () => {
-                      historyFlush.current = flush();
-                      setHistoryMounted(true);
-                      setHistoryFor(noteId);
-                    },
+                    onSelect: openHistory,
                   },
                   {
                     label: 'Delete',
@@ -2050,6 +2054,13 @@ export function Workspace({ noteId, readOnly: inTrashView = false, backTo = '/no
           was ceremony. Not the overflow menu, at any width: this is what the note *is*,
           and in an archive this size tags are how anything gets found again.
       */}
+      <NoteDates
+        createdAt={note.createdAt}
+        updatedAt={note.updatedAt}
+        // Withheld wherever the ⋯ menu's History is absent, faded or out of reach.
+        onOpenHistory={inTrash || offline || frozen ? undefined : openHistory}
+      />
+
       <div className="fields-inline">{fieldsBlock(filingRows)}</div>
 
       {!inTrash && (

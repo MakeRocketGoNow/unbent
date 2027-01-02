@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -111,6 +111,16 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe('the updated date under the title', () => {
+  it('opens the same sheet the menu does', async () => {
+    const client = mount();
+    // `note` was saved a tenth of a second after it was created, which is no update.
+    act(() => void client.setQueryData(keys.note(note.id), { ...note, updatedAt: Date.now() - 3 * 86_400_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Updated 3 days ago' }));
+    expect(await screen.findByRole('button', { name: /23 characters$/ })).toBeTruthy();
+  });
 });
 
 describe('restoring a version from History', () => {
