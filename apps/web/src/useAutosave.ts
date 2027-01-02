@@ -318,5 +318,13 @@ export function useAutosave<T>(
     };
   }, [flush]);
 
-  return { state, error, flush, discard };
+  /**
+   * The value a seed or a successful save left as what the server holds. Read at event
+   * time, not from a render: the caller's other copy (a query cache, a prop) can still
+   * show the previous value after this one has moved, and restoring that would look like
+   * a new edit of the value that just landed.
+   */
+  const committed = useCallback(() => baseline.current?.value, []);
+
+  return { state, error, flush, discard, committed };
 }

@@ -119,6 +119,54 @@ describe('NotebookEditor', () => {
   });
 
   /*
+     Escape used to put back `savedName` from the notebooks query. After a rename the
+     field says Saved, and the query still holds the previous name until the change feed
+     arrives (onChanged only invalidates; this mount never refetches). Putting that back
+     sent it as a new edit and undid the rename the field had just confirmed.
+  */
+  it('does not undo a landed rename when Escape is pressed', async () => {
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Invoices' } });
+    await waitFor(() => expect(api.updateNotebook).toHaveBeenCalledWith('nb1', { name: 'Invoices' }));
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 1000));
+
+    expect(api.updateNotebook).toHaveBeenCalledTimes(1);
+    expect(field.value).toBe('Invoices');
+  });
+
+  it('puts the name back on Escape before the rename has saved', async () => {
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Invoices' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+
+    expect(field.value).toBe('Receipts');
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(api.updateNotebook).not.toHaveBeenCalled();
+  });
+
+  it('puts Escape back to the landed name, not the query, after a further edit', async () => {
+    mount();
+    const field = (await screen.findByLabelText('Notebook name')) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: 'Invoices' } });
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+    fireEvent.change(field, { target: { value: 'Bills' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+
+    expect(field.value).toBe('Invoices');
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(api.updateNotebook).toHaveBeenCalledTimes(1);
+    expect(api.updateNotebook).toHaveBeenCalledWith('nb1', { name: 'Invoices' });
+  });
+
+  /*
      The hook queues the revert behind the save still out, and it runs with the render it
      was typed in, where the saved name is still the old one. Measured against that, the
      revert looked like no change and the server kept the name that had been taken back.

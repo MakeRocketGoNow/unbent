@@ -255,7 +255,12 @@ export function NotebookEditor({ notebookId, onChanged, onDeleted }: NotebookEdi
 
   // Trimmed on the way in: both are stored without the spaces around them, so to the hook
   // a typed space is the same string, and not an edit.
-  const { state: nameState, error: nameError, flush: flushName } = useAutosave(nameDraft?.trim() ?? null, saveName, {
+  const {
+    state: nameState,
+    error: nameError,
+    flush: flushName,
+    committed: committedName,
+  } = useAutosave(nameDraft?.trim() ?? null, saveName, {
     enabled: seeded,
     resetKey: notebookId,
   });
@@ -713,10 +718,20 @@ export function NotebookEditor({ notebookId, onChanged, onDeleted }: NotebookEdi
               aria-label="Notebook name"
               onChange={(e) => setNameDraft(e.target.value)}
               onKeyDown={(e) => {
-                // Enter commits now rather than waiting out the debounce; Escape abandons the
-                // edit back to the saved name.
+                // Enter commits now rather than waiting out the debounce; Escape abandons
+                // unsaved typing. The name it puts back is the hook's, not the notebooks
+                // query's: a rename lands and the field says Saved while the list still
+                // holds the previous name until the change feed arrives. Restoring that
+                // after Saved sent it as a new edit and undid the rename. Updating the
+                // query from the save (the emoji path) was tried: the refetch `onChanged`
+                // starts reads the library before the feed, so the old name came back
+                // anyway. A second record kept here was tried for saveName and dropped
+                // (see that callback); the hook already holds the one that is right.
                 if (e.key === 'Enter') void flushName();
-                if (e.key === 'Escape') setNameDraft(savedName);
+                if (e.key === 'Escape') {
+                  const name = committedName();
+                  if (typeof name === 'string') setNameDraft(name);
+                }
               }}
             />
           </div>
